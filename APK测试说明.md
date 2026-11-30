@@ -2,7 +2,7 @@
 
 ## 下载
 
-<https://github.com/jian1056/---/releases/download/android-test-2026-11-30-v2/qingzhang-debug.apk>
+<https://github.com/jian1056/---/releases/download/android-test-2026-11-30-v3/qingzhang-debug.apk>
 
 ## 文件
 
@@ -11,10 +11,10 @@
 ```
 
 - 包名：`com.qingzhang.app`
-- 版本：debug 测试版 v2
+- 版本：debug 测试版 v3
 - 大小：约 4.0 MB
-- SHA-256：`279662b870b278f289aa02f1e64d6e49a024fa28f15bd6c56b2f30166ebf55db`
-- 本版：Android 返回键修复、待确认账目「不计收支」、完整还款日
+- SHA-256：`257c447518830174910cf49c4bee2dbd78db7adb1646b877520da834f5a5a2de`
+- 本版：待确认「更多」（不计收支 / 关联还款 / 记为借款）、Android 返回键修复、完整还款日
 - 适用：Android 8.0 及以上
 
 ## 安装
@@ -29,7 +29,7 @@
 ## 建议测试的内容
 
 - Android 返回键：先关弹层，再回上一级，首页才退出；
-- 待确认账目里的「不计」按钮：转为不计收支，仍保留在账目里；
+- 待确认账目里的「更多」：不计收支、关联还款、记为借款；
 - 首次设置：生活费最低 0.00、餐标、硬性支出；
 - 微信 / 支付宝 / 银行 CSV、XLSX 导入；
 - 记一笔：支出、收入、转账、借款、还款；
