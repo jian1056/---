@@ -47,6 +47,12 @@ ok(restored && restored.balance === 6800 && restored.paid === 1200, "删除后�
 ok(await evalJs("document.querySelector('.tab-add.debt-fab') !== null"), "有欠款时中间加号变红");
 await click('.tab-add');
 ok(await evalJs("document.querySelector('#add-amount') !== null"), "中间加号仍打开记一笔");
+await click('[data-action="close-sheet"]');
+await click('[data-action="navigate"][data-route="home"]');
+ok(await evalJs("document.querySelector('.home-debt-card') !== null"), "首页出现债务卡片");
+ok(await evalJs("document.querySelectorAll('.hd-scroll .hd-pill').length >= 2"), "卡片内含横向滚动提示");
+await click('.hd-top');
+ok(await evalJs("document.querySelector('.debt-page') !== null"), "首页卡片可进入还款计划");
 
 console.log(`\n通过 ${pass}，失败 ${fail}`);
 if (fail) process.exit(1);

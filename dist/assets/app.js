@@ -427,12 +427,38 @@
   function debtBriefHTML() {
     const p = D.debtSummary(state);
     if (!p.debts.length) return "";
-    const gap = p.gap > 0 ? `本月缺口 ¥${D.fmtMoney(p.gap)}` : `本月可多还 ¥${D.fmtMoney(Math.max(0, p.capacity - p.minTotal))}`;
-    return `<button class="debt-brief" data-action="navigate" data-route="debt">
-      <span class="debt-brief-mark">${icon("alert")}</span>
-      <span class="debt-brief-main"><b>债务红灯 · 总欠款 ¥${D.fmtMoney(p.totalBalance)}</b><span>${gap} · 先还债，再谈享受</span></span>
-      <span class="debt-brief-go">看计划 ${icon("chevron-right")}</span>
-    </button>`;
+    const next = p.dueList[0];
+    const nextWhen = next ? `${next.nextDue.getMonth() + 1}月${next.nextDue.getDate()}日` : "—";
+    const gapLabel = p.gap > 0 ? "本月缺口" : "本月可多还";
+    const gapValue = p.gap > 0 ? `¥${D.fmtMoney(p.gap)}` : `¥${D.fmtMoney(Math.max(0, p.capacity - p.minTotal))}`;
+    const action = p.gap > 0 && p.flex.length
+      ? p.flex.slice(0, 2).map(f => `${f.label} −¥${D.fmtMoney(f.cut)}`).join(" · ")
+      : "先还高息，减少利息";
+    return `<section class="home-debt-card">
+      <button class="hd-top" data-action="navigate" data-route="debt">
+        <span class="hd-badge">${icon("alert")} 债务红灯</span>
+        <span class="hd-open">看还款计划 ${icon("chevron-right")}</span>
+      </button>
+      <div class="hd-total-row">
+        <div><span class="hd-kicker">总欠款</span><b class="hd-total">¥${D.fmtMoney(p.totalBalance)}</b></div>
+        <span class="hd-paid">已还 ¥${D.fmtMoney(p.totalPaid)} / 本金 ¥${D.fmtMoney(p.totalPrincipal)}</span>
+      </div>
+      <div class="hd-progress"><i style="width:${p.progress}%"></i></div>
+      <div class="hd-stats">
+        <div><span>每月最低</span><b>¥${D.fmtMoney(p.minTotal)}</b></div>
+        <div><span>${gapLabel}</span><b class="${p.gap > 0 ? "bad" : "good"}">${gapValue}</b></div>
+        <div><span>最近还款</span><b>${nextWhen}</b></div>
+      </div>
+      <div class="hd-scroll">
+        <span class="hd-pill safe">${icon("shield-check")} 餐饮 · 交通 · 医疗 · 基本社交</span>
+        <span class="hd-pill ${p.gap > 0 ? "warn" : ""}">${icon(p.gap > 0 ? "alert" : "trending-up")} ${esc(action)}</span>
+      </div>
+      <div class="hd-actions">
+        <button class="hd-link" data-action="navigate" data-route="debt">看计划</button>
+        <button class="hd-pay" data-action="open-debt-payment">${icon("check")} 记还款</button>
+        <span class="hd-motto">先还债，再谈享受。</span>
+      </div>
+    </section>`;
   }
 
   function homeHTML() {
@@ -546,8 +572,8 @@
         </button>
       </div>
 
-      ${contextBriefHTML()}
       ${debtBriefHTML()}
+      ${contextBriefHTML()}
       ${reminderCard}
       ${pendingCard}
 

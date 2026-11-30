@@ -1211,6 +1211,48 @@ body.privacy-hide .settings-val {
 .debt-warning-note { display: flex; gap: 6px; margin-top: 12px; padding: 10px; border-radius: 11px; background: #fff0ec; color: #a84231; font-size: 9px; line-height: 1.55; }
 .debt-warning-note .ic { width: 13px; height: 13px; flex: none; }
 
+.home-debt-card {
+  position: relative; overflow: hidden;
+  margin-top: 11px; padding: 14px;
+  border-radius: 20px;
+  background: radial-gradient(120% 130% at 100% 0%, rgba(242,92,67,.18), transparent 52%), #1f1512;
+  border: 1px solid #59332a;
+  box-shadow: 0 18px 34px -24px rgba(87, 30, 20, .75);
+  color: #f8eee2;
+}
+.home-debt-card::after {
+  content: ""; position: absolute; width: 140px; height: 140px; right: -70px; bottom: -80px;
+  border-radius: 50%; border: 1px solid rgba(242,92,67,.2); pointer-events: none;
+}
+.hd-top { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 8px; text-align: left; position: relative; z-index: 1; }
+.hd-badge { display: inline-flex; align-items: center; gap: 4px; padding: 4px 7px; border-radius: 7px; background: #c43626; color: #fff3ec; font-size: 8.5px; font-weight: 750; letter-spacing: .03em; }
+.hd-badge .ic { width: 11px; height: 11px; }
+.hd-open { display: inline-flex; align-items: center; gap: 1px; color: #e6b9ab; font-size: 8.5px; white-space: nowrap; }
+.hd-open .ic { width: 11px; height: 11px; }
+.hd-total-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; margin-top: 12px; position: relative; z-index: 1; }
+.hd-kicker { display: block; font-size: 8.5px; color: rgba(248,238,226,.48); }
+.hd-total { display: block; margin-top: 1px; font-family: var(--num); font-size: 29px; line-height: 1; font-weight: 750; color: #ff765c; letter-spacing: -.04em; }
+.hd-paid { padding-bottom: 2px; font-size: 8px; color: rgba(248,238,226,.42); white-space: nowrap; }
+.hd-progress { height: 5px; border-radius: 99px; background: rgba(255,255,255,.1); margin-top: 10px; overflow: hidden; }
+.hd-progress i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #9d3427, #ff765c); }
+.hd-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 11px; position: relative; z-index: 1; }
+.hd-stats > div { padding: 7px 8px; border-radius: 9px; background: rgba(255,255,255,.055); border: 1px solid rgba(255,255,255,.06); }
+.hd-stats span { display: block; font-size: 7.5px; color: rgba(248,238,226,.42); }
+.hd-stats b { display: block; margin-top: 3px; font-family: var(--num); font-size: 12px; font-weight: 650; color: #f8eee2; }
+.hd-stats b.bad { color: #ff765c; }
+.hd-stats b.good { color: #b9d76a; }
+.hd-scroll { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; margin-top: 9px; padding-bottom: 2px; position: relative; z-index: 1; }
+.hd-scroll::-webkit-scrollbar { display: none; }
+.hd-pill { display: inline-flex; align-items: center; gap: 3px; flex: none; padding: 4px 7px; border-radius: 7px; background: rgba(255,255,255,.08); color: #e8d3c5; font-size: 7.5px; white-space: nowrap; }
+.hd-pill .ic { width: 9px; height: 9px; }
+.hd-pill.safe { background: rgba(185,215,106,.12); color: #cfe39c; }
+.hd-pill.warn { background: rgba(255,118,92,.12); color: #ffab97; }
+.hd-actions { display: flex; align-items: center; gap: 6px; margin-top: 10px; position: relative; z-index: 1; }
+.hd-link { padding: 5px 8px; border-radius: 7px; border: 1px solid rgba(255,255,255,.14); color: #f1d8ca; font-size: 8.5px; }
+.hd-pay { display: inline-flex; align-items: center; gap: 3px; padding: 5px 9px; border-radius: 7px; background: #c43626; color: #fff3ec; font-size: 8.5px; font-weight: 700; }
+.hd-pay .ic { width: 10px; height: 10px; }
+.hd-motto { margin-left: auto; font-size: 7.5px; color: rgba(248,238,226,.38); white-space: nowrap; }
+
 .debt-brief { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; margin-top: 10px; padding: 11px 13px; border-radius: 14px; border: 1px solid #ecc7bb; background: #fff0ec; }
 .debt-brief-mark { width: 27px; height: 27px; border-radius: 9px; background: #c43626; color: #fff3ec; display: grid; place-items: center; flex: none; }
 .debt-brief-mark .ic { width: 14px; height: 14px; }
@@ -1251,6 +1293,10 @@ body.privacy-hide .debt-total,
 body.privacy-hide .debt-gap-row b,
 body.privacy-hide .debt-row-right b,
 body.privacy-hide .debt-brief-main b,
+body.privacy-hide .hd-total,
+body.privacy-hide .hd-paid,
+body.privacy-hide .hd-pill,
+body.privacy-hide .hd-stats b,
 body.privacy-hide .debt-action-row b,
 body.privacy-hide .debt-sub,
 body.privacy-hide .debt-payoff {
@@ -3596,12 +3642,38 @@ try {
   function debtBriefHTML() {
     const p = D.debtSummary(state);
     if (!p.debts.length) return "";
-    const gap = p.gap > 0 ? `本月缺口 ¥${D.fmtMoney(p.gap)}` : `本月可多还 ¥${D.fmtMoney(Math.max(0, p.capacity - p.minTotal))}`;
-    return `<button class="debt-brief" data-action="navigate" data-route="debt">
-      <span class="debt-brief-mark">${icon("alert")}</span>
-      <span class="debt-brief-main"><b>债务红灯 · 总欠款 ¥${D.fmtMoney(p.totalBalance)}</b><span>${gap} · 先还债，再谈享受</span></span>
-      <span class="debt-brief-go">看计划 ${icon("chevron-right")}</span>
-    </button>`;
+    const next = p.dueList[0];
+    const nextWhen = next ? `${next.nextDue.getMonth() + 1}月${next.nextDue.getDate()}日` : "—";
+    const gapLabel = p.gap > 0 ? "本月缺口" : "本月可多还";
+    const gapValue = p.gap > 0 ? `¥${D.fmtMoney(p.gap)}` : `¥${D.fmtMoney(Math.max(0, p.capacity - p.minTotal))}`;
+    const action = p.gap > 0 && p.flex.length
+      ? p.flex.slice(0, 2).map(f => `${f.label} −¥${D.fmtMoney(f.cut)}`).join(" · ")
+      : "先还高息，减少利息";
+    return `<section class="home-debt-card">
+      <button class="hd-top" data-action="navigate" data-route="debt">
+        <span class="hd-badge">${icon("alert")} 债务红灯</span>
+        <span class="hd-open">看还款计划 ${icon("chevron-right")}</span>
+      </button>
+      <div class="hd-total-row">
+        <div><span class="hd-kicker">总欠款</span><b class="hd-total">¥${D.fmtMoney(p.totalBalance)}</b></div>
+        <span class="hd-paid">已还 ¥${D.fmtMoney(p.totalPaid)} / 本金 ¥${D.fmtMoney(p.totalPrincipal)}</span>
+      </div>
+      <div class="hd-progress"><i style="width:${p.progress}%"></i></div>
+      <div class="hd-stats">
+        <div><span>每月最低</span><b>¥${D.fmtMoney(p.minTotal)}</b></div>
+        <div><span>${gapLabel}</span><b class="${p.gap > 0 ? "bad" : "good"}">${gapValue}</b></div>
+        <div><span>最近还款</span><b>${nextWhen}</b></div>
+      </div>
+      <div class="hd-scroll">
+        <span class="hd-pill safe">${icon("shield-check")} 餐饮 · 交通 · 医疗 · 基本社交</span>
+        <span class="hd-pill ${p.gap > 0 ? "warn" : ""}">${icon(p.gap > 0 ? "alert" : "trending-up")} ${esc(action)}</span>
+      </div>
+      <div class="hd-actions">
+        <button class="hd-link" data-action="navigate" data-route="debt">看计划</button>
+        <button class="hd-pay" data-action="open-debt-payment">${icon("check")} 记还款</button>
+        <span class="hd-motto">先还债，再谈享受。</span>
+      </div>
+    </section>`;
   }
 
   function homeHTML() {
@@ -3715,8 +3787,8 @@ try {
         </button>
       </div>
 
-      ${contextBriefHTML()}
       ${debtBriefHTML()}
+      ${contextBriefHTML()}
       ${reminderCard}
       ${pendingCard}
 
