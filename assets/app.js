@@ -41,7 +41,8 @@
     installPrompt: null,
     sheetOpen: false,
     lastScroll: 0,
-    searchQuery: ""
+    searchQuery: "",
+    navStack: []
   };
   if (!["home", "ledger", "import", "calendar", "debt", "profile"].includes(ui.route)) ui.route = "home";
   if (params.get("action") === "import") ui.route = "import";
@@ -2305,14 +2306,49 @@
   }
 
   /* ---------------- 事件 ---------------- */
-  function go(route) {
+  function go(route, opts) {
+    opts = opts || {};
     closeSheet();
+    if (!["home", "ledger", "import", "calendar", "debt", "profile"].includes(route)) route = "home";
+    if (!opts.fromBack && route !== ui.route) {
+      if (route === "home") {
+        ui.navStack = [];
+      } else {
+        ui.navStack.push(ui.route);
+        if (ui.navStack.length > 30) ui.navStack.shift();
+      }
+    }
     ui.route = route;
     if (location.hash !== "#" + route) location.hash = route;
     // 不依赖 hashchange 一定触发：直接渲染一次，避免快速点击时偶发丢导航
     render();
     window.scrollTo({ top: 0, behavior: "instant" });
   }
+
+  function handleNativeBack() {
+    if (ui.sheetOpen) { closeSheet(); return; }
+    if (ui.navStack.length) {
+      const prev = ui.navStack.pop();
+      go(prev, { fromBack: true });
+      return;
+    }
+    if (ui.route !== "home") { go("home", { fromBack: true }); return; }
+    try {
+      const App = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+      if (App && App.exitApp) App.exitApp();
+    } catch (e) {}
+  }
+
+  let nativeBackReady = false;
+  function initNativeBack() {
+    if (nativeBackReady) return;
+    const App = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+    if (!App || !App.addListener) return;
+    nativeBackReady = true;
+    App.addListener("backButton", () => { handleNativeBack(); });
+  }
+  document.addEventListener("deviceready", initNativeBack);
+  window.addEventListener("load", initNativeBack);
 
   function onAction(action, el) {
     switch (action) {
@@ -2872,8 +2908,13 @@
   });
 
   window.addEventListener("hashchange", () => {
-    ui.route = (location.hash || "#home").replace("#", "");
-    if (!["home", "ledger", "import", "calendar", "debt", "profile"].includes(ui.route)) ui.route = "home";
+    const route = (location.hash || "#home").replace("#", "");
+    const next = ["home", "ledger", "import", "calendar", "debt", "profile"].includes(route) ? route : "home";
+    if (next !== ui.route) {
+      if (ui.navStack.length && ui.navStack[ui.navStack.length - 1] === next) ui.navStack.pop();
+      else ui.navStack = [];
+    }
+    ui.route = next;
     render();
     window.scrollTo({ top: 0 });
   });
