@@ -33,6 +33,7 @@ python build_dist.py
 
 ```text
 https://jian1056.github.io/---/
+https://jian1056.github.io/---/demo.html   （日历版模拟数据）
 ```
 
 以后换仓库时，地址通常是：
