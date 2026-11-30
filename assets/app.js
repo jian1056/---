@@ -92,7 +92,7 @@
     return {
       name: p.name || "同学",
       cityTier: p.cityTier || "tier2",
-      monthlyBudget: Number(p.monthlyBudget) || 2000,
+      monthlyBudget: p.monthlyBudget == null ? 2000 : Math.max(0, Number(p.monthlyBudget) || 0),
       meals: Object.assign({ breakfast: 5, lunch: 15, dinner: 14 }, p.meals || {}),
       fixedExpenses: (p.fixedExpenses || D.DEFAULT_FIXED).map(x => Object.assign({}, x)),
       reminderEnabled: p.reminderEnabled !== false,
@@ -138,7 +138,7 @@
         </div>
         <div class="ob-section">
           <div class="ob-section-label">每月生活费 <span>之后随时可改</span></div>
-          <div class="input-affix"><span class="prefix">¥</span><input class="input" id="ob-budget" inputmode="decimal" value="${d.monthlyBudget || ""}" placeholder="${suggested}"></div>
+          <div class="input-affix"><span class="prefix">¥</span><input class="input" id="ob-budget" inputmode="decimal" min="0" step="0.01" value="${Number(d.monthlyBudget || 0).toFixed(2)}" placeholder="${suggested}"></div>
           <div class="row between" style="margin-top:7px">
             <span class="tiny muted">${tier.label}参考：¥${D.fmtMoney(tier.living, 0)} / 月</span>
             <button class="tiny" style="font-weight:700;color:#52661a" data-action="ob-use-ref">按餐标估算 ¥${suggested}</button>
@@ -241,7 +241,7 @@
     const name = $("#ob-name"); if (name) d.name = name.value.trim() || "同学";
     const budget = $("#ob-budget"); if (budget) {
       const v = D.parseAmountInput(budget.value);
-      d.monthlyBudget = isFinite(v) && v > 0 ? v : d.monthlyBudget;
+      d.monthlyBudget = isFinite(v) ? Math.max(0, v) : d.monthlyBudget;
     }
     $$("[data-ob-meal]").forEach(inp => {
       const v = D.parseAmountInput(inp.value);
@@ -270,10 +270,7 @@
     collectOnboarding();
     const d = ui.ob.draft;
     if (ui.ob.step === 0) {
-      if (!d.monthlyBudget || d.monthlyBudget <= 0) {
-        d.monthlyBudget = D.suggestedBudget(d);
-        toast("已使用参考生活费 ¥" + D.fmtMoney(d.monthlyBudget, 0));
-      }
+      if (!isFinite(Number(d.monthlyBudget))) d.monthlyBudget = 0;
       ui.ob.step = 1;
       renderOnboarding();
       return;
@@ -296,7 +293,7 @@
     state.profile = Object.assign(state.profile, {
       name: d.name || "同学",
       cityTier: d.cityTier,
-      monthlyBudget: Number(d.monthlyBudget) || D.suggestedBudget(d),
+      monthlyBudget: Math.max(0, Number(d.monthlyBudget) || 0),
       meals: d.meals,
       fixedExpenses: d.fixedExpenses,
       reminderEnabled: d.reminderEnabled,
@@ -548,7 +545,7 @@
           <span class="val">${negative ? "-" : ""}${parts[0]}</span>
           <span class="dec">.${parts[1]}</span>
         </div>
-        <div class="hero-caption"><span class="txt">本月可用 · 已花 <b>¥${D.fmtMoney(s.spent)}</b></span><span class="txt">预算 ¥${D.fmtMoney(s.budget, 0)}</span></div>
+        <div class="hero-caption"><span class="txt">本月可用 · 已花 <b>¥${D.fmtMoney(s.spent)}</b></span><span class="txt">预算 ¥${D.fmtMoney(s.budget, 2)}</span></div>
         <div class="progress ${s.status !== "ok" ? "warn" : ""}"><i style="width:${s.percent}%"></i></div>
         <div class="hero-stats">
           <div class="hero-stat accent"><b>¥${D.fmtMoney(s.safeDaily)}</b><span>日均可用</span></div>
@@ -1213,7 +1210,7 @@
 
       <div class="settings-group">
         <div class="settings-label">预算与目标</div>
-        ${settingsRow({ action: "open-budget", icon: "wallet", title: "每月生活费", sub: "本周期可用额度", val: "¥" + D.fmtMoney(state.profile.monthlyBudget, 0) })}
+        ${settingsRow({ action: "open-budget", icon: "wallet", title: "每月生活费", sub: "本周期可用额度 · 最低 ¥0.00", val: "¥" + D.fmtMoney(Math.max(0, Number(state.profile.monthlyBudget) || 0), 2) })}
         ${settingsRow({ action: "open-meals", icon: "bowl", title: "每日餐标", sub: "早 / 午 / 晚", val: "¥" + D.fmtMoney(s.mealDaily) })}
         ${settingsRow({ action: "open-fixed", icon: "house", title: "硬性支出", sub: (state.profile.fixedExpenses || []).length + " 项 · 每月自动预留", val: "¥" + D.fmtMoney(D.fixedTotal(state.profile), 0) })}
         ${settingsRow({ action: "open-budget", icon: "target", title: "存钱目标", sub: "本月想留下的钱", val: "¥" + D.fmtMoney(state.profile.savingsGoal || 0, 0) })}
@@ -1421,7 +1418,7 @@
       title: "预算与目标",
       sub: "可随时调整，历史账目不受影响",
       body: `<div class="form">
-        <div class="field"><label>每月生活费</label><div class="input-affix"><span class="prefix">¥</span><input class="input" id="set-budget" inputmode="decimal" value="${p.monthlyBudget}"></div></div>
+        <div class="field"><label>每月生活费 <span class="hint">最低 ¥0.00</span></label><div class="input-affix"><span class="prefix">¥</span><input class="input" id="set-budget" inputmode="decimal" min="0" step="0.01" value="${Math.max(0, Number(p.monthlyBudget) || 0).toFixed(2)}"></div></div>
         <div class="field"><label>月周期开始日 <span class="hint">按发生活费的日子算</span></label>
           <select class="select" id="set-start">${Array.from({ length: 28 }, (_, i) => `<option value="${i + 1}" ${Number(p.monthStartDay) === i + 1 ? "selected" : ""}>每月 ${i + 1} 日</option>`).join("")}</select>
         </div>
@@ -2285,9 +2282,10 @@
       case "ledger-source": ui.ledgerSource = el.dataset.source; render(); break;
 
       case "save-budget": {
-        const b = D.parseAmountInput($("#set-budget").value);
-        if (!isFinite(b) || b <= 0) { toast("生活费要大于 0", "error"); break; }
+        const rawBudget = D.parseAmountInput($("#set-budget").value);
+        const b = isFinite(rawBudget) ? Math.max(0, rawBudget) : 0;
         state.profile.monthlyBudget = D.roundMoney(b);
+        if (rawBudget < 0) toast("生活费最低为 ¥0.00，已按 0 保存");
         state.profile.monthStartDay = Number($("#set-start").value) || 1;
         const sv = D.parseAmountInput($("#set-save").value);
         state.profile.savingsGoal = isFinite(sv) ? Math.max(0, sv) : 0;

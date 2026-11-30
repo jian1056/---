@@ -188,7 +188,18 @@ near(debtStats.debtPaid, 200, "还款金额单独统计");
 near(debtStats.available, 800, "还款从可用额度扣除");
 near(debtStats.spent, 0, "还款不进入消费统计");
 
-console.log("\n[12] CSV 导出");
+console.log("\n[12] 生活费下限");
+const negativeBudget = D.migrate({ profile: { monthlyBudget: -500 } });
+eq(negativeBudget.profile.monthlyBudget, 0, "旧数据负数生活费归零");
+const zeroBudgetState = Object.assign(D.defaultState(), {
+  profile: Object.assign(D.defaultState().profile, { monthlyBudget: 0, fixedExpenses: [] }),
+  transactions: []
+});
+const zeroBudgetStats = D.computeStats(zeroBudgetState, new Date(2026, 10, 15, 12, 0));
+eq(zeroBudgetStats.budget, 0, "生活费最低统计为 0");
+ok(zeroBudgetStats.available >= 0, "没有支出和欠款时可用不为负");
+
+console.log("\n[13] CSV 导出");
 const csv = D.exportCSV(demo);
 ok(csv.startsWith("\uFEFF"), "带 BOM，Excel 中文不乱码");
 ok(csv.includes("食堂"), "包含账目");

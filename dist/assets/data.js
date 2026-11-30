@@ -108,6 +108,7 @@
     const base = defaultState();
     const s = Object.assign(base, saved || {});
     s.profile = Object.assign(base.profile, (saved && saved.profile) || {});
+    s.profile.monthlyBudget = Math.max(0, Number(s.profile.monthlyBudget) || 0);
     s.profile.meals = Object.assign({ breakfast: 5, lunch: 15, dinner: 14 }, (s.profile && s.profile.meals) || {});
     s.profile.fixedExpenses = Array.isArray(s.profile.fixedExpenses) ? s.profile.fixedExpenses : base.profile.fixedExpenses;
     s.profile.privacy = Object.assign({ pinHash: "", salt: "", hideAmounts: false }, (saved && saved.profile && saved.profile.privacy) || {});
@@ -259,7 +260,7 @@
     const income = roundMoney(counted.filter(t => t.type === "income" && t.includeInBudget).reduce((s, t) => s + t.amount, 0));
     const incomeAll = roundMoney(counted.filter(t => t.type === "income").reduce((s, t) => s + t.amount, 0));
     const debtPaid = roundMoney(counted.filter(t => t.type === "debt").reduce((s, t) => s + t.amount, 0));
-    const budget = Number(profile.monthlyBudget) || 0;
+    const budget = Math.max(0, Number(profile.monthlyBudget) || 0);
     const available = roundMoney(budget + income - spent - debtPaid);
     const base = budget + income;
     const percent = base > 0 ? Math.max(0, Math.min(100, spent / base * 100)) : 0;
