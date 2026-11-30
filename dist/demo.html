@@ -774,6 +774,17 @@ textarea.input { height: 78px; padding: 11px 13px; resize: none; line-height: 1.
 .review-q-suggest .quick .ok { background: var(--forest); color: var(--lime); }
 .review-q-suggest .quick .edit { background: var(--paper-soft); color: var(--muted); border: 1px solid var(--line); }
 .review-q-suggest .quick .neutral { background: #f1f0ea; color: #6f7268; border: 1px solid var(--line); }
+.review-q-suggest .quick .more { background: #fff0ec; color: #a84231; border: 1px solid #f0cabe; }
+.pending-more-list { display: flex; flex-direction: column; gap: 8px; }
+.pending-more-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px; border-radius: 13px; border: 1px solid var(--line); background: var(--paper); text-align: left; }
+.pending-more-row + .pending-more-row { margin-top: 0; }
+.pending-more-row[disabled] { opacity: .45; }
+.pending-more-ico { width: 31px; height: 31px; border-radius: 10px; display: grid; place-items: center; background: var(--paper-soft); color: var(--muted); flex: none; }
+.pending-more-ico .ic { width: 16px; height: 16px; }
+.pending-more-main { flex: 1; min-width: 0; }
+.pending-more-main b { display: block; font-size: 12px; }
+.pending-more-main span { display: block; margin-top: 2px; font-size: 9px; color: var(--muted); line-height: 1.5; }
+.pending-more-row .chev .ic { width: 13px; height: 13px; color: var(--muted-2); }
 .confidence { font-family: var(--num); font-size: 9px; opacity: .65; }
 
 /* 自动补记 */
@@ -5228,12 +5239,92 @@ try {
               <div class="review-q-suggest">
                 <span class="lbl">建议</span>
                 <span class="suggest-pill">${icon(t.type === "transfer" ? "transfer" : c.icon)} ${t.type === "transfer" ? "转账 · 不计收支" : c.label}<span class="confidence">${Math.round((t.confidence || .6) * 100)}%</span></span>
-                <div class="quick">${t.type !== "transfer" && t.type !== "neutral" ? `<button class="neutral" data-action="review-neutral" data-id="${t.id}">不计</button>` : ""}<button class="edit" data-action="review-edit" data-id="${t.id}">改</button><button class="ok" data-action="review-confirm" data-id="${t.id}">确认</button></div>
+                <div class="quick"><button class="edit" data-action="review-edit" data-id="${t.id}">改</button><button class="ok" data-action="review-confirm" data-id="${t.id}">确认</button><button class="more" data-action="review-more" data-id="${t.id}">更多</button></div>
               </div>
             </div>`;
           }).join("")}
         </div>`,
       foot: `<button class="btn btn-paper" data-action="close-sheet">稍后处理</button><button class="btn btn-primary" data-action="review-all">全部按建议确认</button>`
+    });
+  }
+
+  function openPendingMore(id) {
+    const t = txById(id);
+    if (!t) return;
+    const activeDebts = (state.debts || []).filter(d => Number(d.balance) > 0);
+    const canNeutral = t.type !== "transfer" && t.type !== "neutral";
+    openSheet({
+      title: "更多处理",
+      sub: `${t.merchant} · ¥${D.fmtMoney(t.amount)}`,
+      body: `<div class="pending-more-list">
+        ${canNeutral ? `<button class="pending-more-row" data-action="pending-convert-neutral" data-id="${t.id}">
+          <span class="pending-more-ico">${icon("minus")}</span>
+          <span class="pending-more-main"><b>不计收支</b><span>保留这笔账目，但不计入收入、支出和预算</span></span>
+          <span class="chev">${icon("chevron-right")}</span>
+        </button>` : ""}
+        <button class="pending-more-row" data-action="pending-convert-repay" data-id="${t.id}" ${activeDebts.length ? "" : "disabled"}>
+          <span class="pending-more-ico">${icon("credit-card")}</span>
+          <span class="pending-more-main"><b>关联为一笔还款</b><span>${activeDebts.length ? "减少欠款余额；不新增第二条账目" : "还没有欠款，先记一笔借款"}</span></span>
+          <span class="chev">${icon("chevron-right")}</span>
+        </button>
+        <button class="pending-more-row" data-action="pending-convert-borrow" data-id="${t.id}">
+          <span class="pending-more-ico">${icon("wallet")}</span>
+          <span class="pending-more-main"><b>记为借款</b><span>增加负债，不增加本月可用</span></span>
+          <span class="chev">${icon("chevron-right")}</span>
+        </button>
+      </div>`,
+      foot: `<button class="btn btn-paper btn-block" data-action="close-sheet">取消</button>`
+    });
+  }
+
+  function reopenReviewOrClose() {
+    if (pendingList().length) openReviewSheet();
+    else { closeSheet(); render(); }
+  }
+
+  function convertPendingNeutral(id) {
+    const t = txById(id); if (!t) return;
+    t.type = "neutral"; t.category = "neutral";
+    t.includeInBudget = false; t.status = "confirmed"; t.confidence = 1;
+    t.needsReview = false; t.reviewReason = "";
+    D.save(state);
+    reopenReviewOrClose();
+    toast("已设为不计收支，账目仍保留");
+  }
+
+  function openPendingRepaySheet(id) {
+    const t = txById(id); if (!t) return;
+    const list = (state.debts || []).filter(d => Number(d.balance) > 0);
+    if (!list.length) { toast("还没有可关联的欠款", "error"); return; }
+    openSheet({
+      title: "关联为一笔还款",
+      sub: "原地转换，不会新增第二条账目",
+      body: `<div class="form">
+        <div class="field"><label>还哪笔欠款</label><select class="select" id="pending-debt-id">${list.map(d => `<option value="${d.id}">${esc(d.creditor)} · 余额 ¥${D.fmtMoney(d.balance)}</option>`).join("")}</select></div>
+        <div class="field"><label>还款金额</label><div class="input-affix"><span class="prefix">¥</span><input class="input" id="pending-repay-amount" inputmode="decimal" value="${Number(t.amount).toFixed(2)}"></div></div>
+        <div class="import-notice">${icon("credit-card")}<span>保存后这笔账目会变成还款记录，减少欠款余额；不计入消费分类。</span></div>
+      </div>`,
+      foot: `<button class="btn btn-paper" data-action="close-sheet">取消</button><button class="btn debt-submit" data-action="pending-repay-confirm" data-id="${t.id}">确认关联</button>`
+    });
+  }
+
+  function openPendingBorrowSheet(id) {
+    const t = txById(id); if (!t) return;
+    const dueDefault = D.dateKey(D.addDays(new Date(), 30));
+    openSheet({
+      title: "记为借款",
+      sub: "原地转换，不增加本月可用",
+      body: `<div class="form">
+        <div class="field"><label>债权人</label><input class="input" id="pending-borrow-creditor" maxlength="30" value="${esc(t.merchant || "")}" placeholder="例如：朋友、平台借款"></div>
+        <div class="field"><label>借款金额</label><div class="input-affix"><span class="prefix">¥</span><input class="input" id="pending-borrow-amount" inputmode="decimal" value="${Number(t.amount).toFixed(2)}"></div></div>
+        <div class="input-row">
+          <div class="field"><label>年利率 <span class="hint">可选</span></label><div class="input-affix"><input class="input has-suffix" id="pending-borrow-apr" inputmode="decimal" placeholder="0"><span class="suffix">%</span></div></div>
+          <div class="field"><label>每月最低还款</label><div class="input-affix"><span class="prefix">¥</span><input class="input" id="pending-borrow-min" inputmode="decimal" placeholder="0"></div></div>
+        </div>
+        <div class="field"><label>还款日 <span class="hint">年 / 月 / 日</span></label><input class="input" id="pending-borrow-date" type="date" value="${dueDefault}"></div>
+        <div class="import-notice debt-warn">${icon("alert")}<span>借款只增加负债，<b>不计收入，不增加本月可用</b>。</span></div>
+      </div>`,
+      foot: `<button class="btn btn-paper" data-action="close-sheet">取消</button><button class="btn debt-submit" data-action="pending-borrow-confirm" data-id="${t.id}">确认转为借款</button>`
     });
   }
 
@@ -5939,15 +6030,53 @@ try {
         }
         D.save(state); closeSheet(); toast("已删除"); render(); break;
       }
-      case "review-neutral": {
+      case "review-more": openPendingMore(el.dataset.id); break;
+      case "pending-convert-neutral": convertPendingNeutral(el.dataset.id); break;
+      case "pending-convert-repay": openPendingRepaySheet(el.dataset.id); break;
+      case "pending-convert-borrow": openPendingBorrowSheet(el.dataset.id); break;
+      case "pending-repay-confirm": {
         const t = txById(el.dataset.id); if (!t) break;
-        t.type = "neutral"; t.category = "neutral"; t.includeInBudget = false;
-        t.status = "confirmed"; t.confidence = 1;
-        D.save(state);
-        if (pendingList().length) openReviewSheet();
-        else { closeSheet(); toast("已设为不计收支"); render(); }
+        const debt = (state.debts || []).find(d => d.id === $("#pending-debt-id").value);
+        const amount = D.parseAmountInput($("#pending-repay-amount").value);
+        if (!debt || !isFinite(amount) || amount <= 0) { toast("填一个有效的还款金额", "error"); break; }
+        const real = Math.min(amount, Number(debt.balance) || amount);
+        guardRepayment(real, () => {
+          debt.balance = D.roundMoney(Math.max(0, Number(debt.balance || 0) - real));
+          debt.paid = D.roundMoney((Number(debt.paid) || 0) + real);
+          t.type = "debt"; t.category = "debt"; t.debtId = debt.id;
+          t.amount = real; t.includeInBudget = false; t.status = "confirmed";
+          t.confidence = 1; t.needsReview = false; t.reviewReason = "";
+          D.save(state); closeSheet(); reopenReviewOrClose();
+          toast("已关联为还款");
+        });
         break;
       }
+      case "pending-borrow-confirm": {
+        const t = txById(el.dataset.id); if (!t) break;
+        const creditor = $("#pending-borrow-creditor").value.trim();
+        const amount = D.parseAmountInput($("#pending-borrow-amount").value);
+        if (!creditor || !isFinite(amount) || amount <= 0) { toast("填一下债权人和有效金额", "error"); break; }
+        const dueObj = D.parseDate($("#pending-borrow-date").value || "");
+        const dueDate = isNaN(dueObj.getTime()) ? D.dateKey(D.addDays(new Date(), 30)) : D.dateKey(dueObj);
+        const apr = D.parseAmountInput($("#pending-borrow-apr").value);
+        const minPayment = D.parseAmountInput($("#pending-borrow-min").value);
+        const debt = {
+          id: D.uid("debt"), creditor, principal: D.roundMoney(amount), balance: D.roundMoney(amount),
+          apr: isFinite(apr) ? Math.max(0, apr) : 0,
+          minPayment: isFinite(minPayment) ? Math.max(0, minPayment) : 0,
+          dueDay: D.parseDate(dueDate).getDate(), dueDate, paid: 0, reconcileAdjustment: 0,
+          note: t.note || "", createdAt: new Date().toISOString()
+        };
+        state.debts.push(debt);
+        t.type = "borrow"; t.category = "borrow"; t.debtId = debt.id;
+        t.merchant = t.merchant || ("借款 · " + creditor);
+        t.amount = D.roundMoney(amount); t.includeInBudget = false; t.status = "confirmed";
+        t.confidence = 1; t.needsReview = false; t.reviewReason = "";
+        D.save(state); closeSheet(); reopenReviewOrClose();
+        toast("已转为借款");
+        break;
+      }
+      case "review-neutral": convertPendingNeutral(el.dataset.id); break;
       case "review-confirm": {
         const t = txById(el.dataset.id); if (!t) break;
         t.status = "confirmed"; D.save(state);

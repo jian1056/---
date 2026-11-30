@@ -759,6 +759,17 @@ textarea.input { height: 78px; padding: 11px 13px; resize: none; line-height: 1.
 .review-q-suggest .quick .ok { background: var(--forest); color: var(--lime); }
 .review-q-suggest .quick .edit { background: var(--paper-soft); color: var(--muted); border: 1px solid var(--line); }
 .review-q-suggest .quick .neutral { background: #f1f0ea; color: #6f7268; border: 1px solid var(--line); }
+.review-q-suggest .quick .more { background: #fff0ec; color: #a84231; border: 1px solid #f0cabe; }
+.pending-more-list { display: flex; flex-direction: column; gap: 8px; }
+.pending-more-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px; border-radius: 13px; border: 1px solid var(--line); background: var(--paper); text-align: left; }
+.pending-more-row + .pending-more-row { margin-top: 0; }
+.pending-more-row[disabled] { opacity: .45; }
+.pending-more-ico { width: 31px; height: 31px; border-radius: 10px; display: grid; place-items: center; background: var(--paper-soft); color: var(--muted); flex: none; }
+.pending-more-ico .ic { width: 16px; height: 16px; }
+.pending-more-main { flex: 1; min-width: 0; }
+.pending-more-main b { display: block; font-size: 12px; }
+.pending-more-main span { display: block; margin-top: 2px; font-size: 9px; color: var(--muted); line-height: 1.5; }
+.pending-more-row .chev .ic { width: 13px; height: 13px; color: var(--muted-2); }
 .confidence { font-family: var(--num); font-size: 9px; opacity: .65; }
 
 /* 自动补记 */

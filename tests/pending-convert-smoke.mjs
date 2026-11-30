@@ -1,0 +1,47 @@
+/* 待确认转借款 / 还款测试：需要 8123 服务 + 9226 CDP */
+const list = await (await fetch("http://127.0.0.1:9226/json/list")).json();
+const target = list.find(t => t.type === "page" && !t.url.startsWith("edge://") && !t.url.startsWith("chrome-extension://"));
+const ws = new WebSocket(target.webSocketDebuggerUrl);
+await new Promise((r, j) => { ws.addEventListener("open", r); ws.addEventListener("error", j); });
+let id = 0; const pending = new Map();
+ws.addEventListener("message", e => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } });
+const send = (method, params = {}) => new Promise((res, rej) => { const i = ++id; pending.set(i, m => m.error ? rej(new Error(m.error.message)) : res(m.result)); ws.send(JSON.stringify({ id: i, method, params })); });
+const ev = async expression => { const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.text); return r.result.value; };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const click = async sel => { const ok = await ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return false;e.click();return true})()`); if (!ok) throw new Error("no " + sel); await wait(400); };
+const setVal = async (sel, v) => { const ok = await ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return false;e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('input',{bubbles:true}));return true})()`); if (!ok) throw new Error("no input " + sel); };
+let pass = 0, fail = 0;
+const ok = (c, n, d) => { if (c) { pass++; console.log("  ok  " + n); } else { fail++; console.log("  FAIL " + n + (d ? " — " + d : "")); } };
+await send("Page.enable"); await send("Network.enable"); await send("Network.setCacheDisabled", { cacheDisabled: true });
+await send("Page.navigate", { url: "http://127.0.0.1:8123/?demo=calendar&qa=1&t=" + Date.now() + "#home" });
+await wait(1200);
+const txBefore = await ev("JSON.parse(localStorage.getItem('qz_state_v1')||'{}').transactions.length");
+await click('[data-action="open-review"]');
+await click('[data-action="review-more"]');
+await click('[data-action="pending-convert-borrow"]');
+await setVal("#pending-borrow-creditor", "待确认借款");
+await setVal("#pending-borrow-amount", "120");
+await setVal("#pending-borrow-date", "2027-04-10");
+await click('[data-action="pending-borrow-confirm"]');
+await wait(700);
+const afterBorrow = await ev("JSON.parse(localStorage.getItem('qz_state_v1')||'{}')");
+const newDebt = afterBorrow.debts.find(d => d.creditor === "待确认借款");
+const borrowTx = afterBorrow.transactions.find(t => t.type === "borrow" && t.debtId === newDebt?.id);
+ok(!!newDebt && !!borrowTx, "待确认可原地转为借款");
+ok(afterBorrow.transactions.length === txBefore, "转换不新增第二条账目");
+
+await click('[data-action="open-review"]');
+await click('[data-action="review-more"]');
+await click('[data-action="pending-convert-repay"]');
+await ev(`(()=>{const e=document.querySelector('#pending-debt-id');e.value=${JSON.stringify(newDebt.id)};e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+await setVal("#pending-repay-amount", "20");
+await click('[data-action="pending-repay-confirm"]');
+await wait(700);
+const afterRepay = await ev("JSON.parse(localStorage.getItem('qz_state_v1')||'{}')");
+const paid = afterRepay.debts.find(d => d.id === newDebt.id);
+ok(paid && paid.balance === 100 && paid.paid === 20, "待确认可原地转为还款");
+ok(afterRepay.transactions.length === txBefore, "还款转换仍不新增账目");
+
+console.log(`\n通过 ${pass}，失败 ${fail}`);
+if (fail) process.exit(1);
+ws.close();
