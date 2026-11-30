@@ -1271,6 +1271,8 @@ body.privacy-hide .settings-val {
 .debt-add-box .import-notice { margin-top: 8px; }
 .debt-warn { background: #fff0ec; color: #a84231; }
 .tx-amount b.borrow { color: #a56a18; }
+.debt-submit { background: #c43626; color: #fff3ec; }
+.debt-submit:active { background: #a92f21; }
 
 .debt-brief { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; margin-top: 10px; padding: 11px 13px; border-radius: 14px; border: 1px solid #ecc7bb; background: #fff0ec; }
 .debt-brief-mark { width: 27px; height: 27px; border-radius: 9px; background: #c43626; color: #fff3ec; display: grid; place-items: center; flex: none; }
@@ -1289,6 +1291,17 @@ body.privacy-hide .settings-val {
 .debt-due-row b { display: block; font-size: 10px; color: #7d2e21; }
 .debt-due-row span { display: block; margin-top: 1px; font-size: 8.5px; color: #a84231; }
 .debt-due-row .ic { width: 12px; height: 12px; color: #a84231; }
+
+.audit-list { display: flex; flex-direction: column; gap: 7px; }
+.audit-row { display: flex; gap: 8px; padding: 9px 10px; border-radius: 10px; background: #fff0ec; color: #8a3b2a; font-size: 10px; line-height: 1.55; }
+.audit-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--red); flex: none; margin-top: 5px; }
+.repay-warning { text-align: center; padding: 4px 2px 10px; }
+.repay-warning .rw-big { font-family: var(--num); font-size: 38px; font-weight: 750; color: var(--red); letter-spacing: -.04em; }
+.repay-warning p { margin: 7px auto 0; max-width: 270px; font-size: 11px; line-height: 1.65; color: var(--muted); }
+.repay-warning p b { color: var(--ink); }
+.repay-warning p b.bad { color: var(--red); }
+.repay-warning .rw-note { display: flex; gap: 6px; margin-top: 13px; padding: 9px 10px; border-radius: 10px; background: #fff0ec; color: #a84231; text-align: left; font-size: 9px; line-height: 1.55; }
+.repay-warning .rw-note .ic { width: 13px; height: 13px; flex: none; }
 
 /* 图片凭证 */
 .image-strip { display: flex; gap: 7px; overflow-x: auto; padding: 2px 0 4px; scrollbar-width: none; }

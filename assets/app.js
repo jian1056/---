@@ -979,7 +979,7 @@
         <div class="debt-list">
           ${p.dueList.map((d, i) => `<button class="debt-row ${i === 0 ? "first" : ""}" data-action="edit-debt" data-id="${d.id}">
             <span class="debt-order">${i + 1}</span>
-            <div class="debt-row-main"><b>${esc(d.creditor)}</b><span>余额 ¥${D.fmtMoney(d.balance)} · 年化 ${Number(d.apr) || 0}% · ${d.dueDay} 日还款</span></div>
+            <div class="debt-row-main"><b>${esc(d.creditor)}</b><span>余额 ¥${D.fmtMoney(d.balance)} · 年化 ${Number(d.apr) || 0}% · ${D.dateKey(d.nextDue)} 还款</span></div>
             <div class="debt-row-right"><b>最低 ¥${D.fmtMoney(d.minPayment)}</b><span>${i === 0 ? "优先" : ""}</span></div>
           </button>`).join("")}
         </div>
@@ -1012,7 +1012,7 @@
           <div class="field"><label>每月最低还款</label><div class="input-affix"><span class="prefix">¥</span><input class="input" id="debt-min" inputmode="decimal" value="${d ? d.minPayment : ""}" placeholder="0"></div></div>
         </div>
         <div class="input-row">
-          <div class="field"><label>还款日</label><input class="input" id="debt-day" inputmode="numeric" value="${d ? d.dueDay : 5}" placeholder="1–28"></div>
+          <div class="field"><label>还款日 <span class="hint">年 / 月 / 日</span></label><input class="input" id="debt-date" type="date" value="${d ? D.dateKey(D.debtDueDate(d, new Date())) : D.dateKey(D.addDays(new Date(), 30))}"></div>
           <div class="field"><label>已还金额</label><div class="input-affix"><span class="prefix">¥</span><input class="input" id="debt-paid" inputmode="decimal" value="${d ? d.paid : ""}" placeholder="0"></div></div>
         </div>
         <div class="import-notice">${icon("alert")}<span>不要为了面子借钱。高息债务优先处理；如果已经逾期，先和债权人沟通。</span></div>
@@ -1275,6 +1275,7 @@
         <div class="settings-label">数据</div>
         ${settingsRow({ action: "navigate", route: "import", icon: "upload", title: "导入账单", sub: "微信 / 支付宝 / 银行卡" })}
         ${settingsRow({ action: "export-csv", icon: "download", title: "导出账目 CSV", sub: "可在 Excel / WPS 中打开" })}
+        ${settingsRow({ action: "open-data-audit", icon: "shield-check", title: "数据体检", sub: "检查欠款对账、孤儿记录和异常金额" })}
         ${settingsRow({ action: "backup-json", icon: "save", title: "备份全部数据", sub: "换手机前建议备份；图片不包含在 JSON 中" })}
         ${settingsRow({ action: "restore-json", icon: "refresh", title: "恢复备份", sub: "选择之前下载的 JSON 文件" })}
         ${settingsRow({ action: "clear-data", icon: "trash", title: "清空全部数据", sub: "操作不可撤销，请先备份", danger: true })}
@@ -1651,7 +1652,7 @@
       debtCreditor: "",
       debtApr: "",
       debtMin: "",
-      debtDay: 5
+      debtDate: D.dateKey(D.addDays(new Date(), 30))
     };
     renderAddSheet();
   }
@@ -1667,7 +1668,7 @@
     const dc = $("#add-debt-creditor"); if (dc) ui.add.debtCreditor = dc.value;
     const da = $("#add-debt-apr"); if (da) ui.add.debtApr = da.value;
     const dm = $("#add-debt-min"); if (dm) ui.add.debtMin = dm.value;
-    const dd = $("#add-debt-day"); if (dd) ui.add.debtDay = dd.value;
+    const dd = $("#add-debt-date"); if (dd) ui.add.debtDate = dd.value;
     const di = $("#add-debt-id"); if (di) ui.add.debtId = di.value;
   }
 
@@ -1698,7 +1699,7 @@
           <div class="field"><label>年利率 <span class="hint">可选</span></label><div class="input-affix"><input class="input has-suffix" id="add-debt-apr" inputmode="decimal" placeholder="0" value="${esc(a.debtApr || "")}"><span class="suffix">%</span></div></div>
           <div class="field"><label>每月最低还款</label><div class="input-affix"><span class="prefix">¥</span><input class="input" id="add-debt-min" inputmode="decimal" placeholder="0" value="${esc(a.debtMin || "")}"></div></div>
         </div>
-        <div class="field"><label>还款日 <span class="hint">1–28 日</span></label><input class="input" id="add-debt-day" inputmode="numeric" value="${esc(a.debtDay || 5)}" placeholder="5"></div>
+        <div class="field"><label>还款日 <span class="hint">年 / 月 / 日</span></label><input class="input" id="add-debt-date" type="date" value="${esc(a.debtDate || D.dateKey(D.addDays(new Date(), 30)))}"></div>
         <div class="import-notice debt-warn">${icon("alert")}<span>借款只增加负债：<b>不计收入，不增加本月可用</b>。它会让欠款计划和最低还款同步增加。</span></div>
       ` : activeDebts.length ? `
         <div class="field"><label>还哪笔欠款</label><select class="select" id="add-debt-id">${activeDebts.map(d => `<option value="${d.id}" ${selectedDebt && d.id === selectedDebt.id ? "selected" : ""}>${esc(d.creditor)} · 余额 ¥${D.fmtMoney(d.balance)}</option>`).join("")}</select></div>
@@ -1733,7 +1734,7 @@
         </div>
         <div class="field"><label>补充说明 <span class="hint">选填</span></label><input class="input" id="add-note" placeholder="写点什么，之后更好找" value="${esc(a.note)}"></div>
       </div>`,
-      foot: `<button class="btn btn-paper" data-action="close-sheet">取消</button><button class="btn ${isDebt ? "btn-danger" : "btn-primary"}" data-action="${saveAction}">${icon("check")} ${isDebt ? (a.debtMode === "borrow" ? "记下借款" : "记下还款") : "保存这笔"}</button>`,
+      foot: `<button class="btn btn-paper" data-action="close-sheet">取消</button><button class="btn ${isDebt ? "debt-submit" : "btn-primary"}" data-action="${saveAction}">${icon("check")} ${isDebt ? (a.debtMode === "borrow" ? "记下借款" : "记下还款") : "保存这笔"}</button>`,
       onMount: () => { QZ.media.hydrate($("#add-image-strip")).catch(() => {}); }
     });
   }
@@ -1772,6 +1773,23 @@
     go(back);
   }
 
+  function guardRepayment(amount, proceed) {
+    const available = D.roundMoney(D.computeStats(state).available);
+    if (amount <= available) { proceed(); return; }
+    ui.repayProceed = proceed;
+    const after = D.roundMoney(available - amount);
+    openSheet({
+      title: "可用金额不足",
+      sub: "还款前先确认这笔钱从哪里来",
+      body: `<div class="repay-warning">
+        <div class="rw-big">¥${D.fmtMoney(amount)}</div>
+        <p>本月可用只剩 <b>¥${D.fmtMoney(available)}</b>，这笔还款后可用会变成 <b class="bad">¥${D.fmtMoney(after)}</b>。</p>
+        <div class="rw-note">${icon("alert")}<span>如果这笔钱来自存款或现金，可以继续；如果还没有着落，请先补记真实收入，或把还款金额改小。不要为了继续还款而虚构收入。</span></div>
+      </div>`,
+      foot: `<button class="btn btn-paper" data-action="close-sheet">取消</button><button class="btn btn-paper" data-action="repay-add-income">添加收入</button><button class="btn btn-danger" data-action="repay-anyway">仍然还款</button>`
+    });
+  }
+
   function saveDebtAdd() {
     captureAdd();
     const a = ui.add;
@@ -1787,13 +1805,16 @@
       if (!creditor) { toast("填一下债权人", "error"); return; }
       const apr = D.parseAmountInput(a.debtApr);
       const minPayment = D.parseAmountInput(a.debtMin);
+      const dueObj = D.parseDate(a.debtDate || "");
+      const dueDate = isNaN(dueObj.getTime()) ? D.dateKey(D.addDays(new Date(), 30)) : D.dateKey(dueObj);
       const debt = {
         id: D.uid("debt"), creditor,
         principal: D.roundMoney(amount), balance: D.roundMoney(amount),
         apr: isFinite(apr) ? Math.max(0, apr) : 0,
         minPayment: isFinite(minPayment) ? Math.max(0, minPayment) : 0,
-        dueDay: Math.max(1, Math.min(28, Number(a.debtDay) || 5)),
-        paid: 0, note, createdAt: new Date().toISOString()
+        dueDay: Math.max(1, Math.min(31, D.parseDate(dueDate).getDate() || 1)),
+        dueDate,
+        paid: 0, reconcileAdjustment: 0, note, createdAt: new Date().toISOString()
       };
       state.debts.push(debt);
       state.transactions.push({
@@ -1804,10 +1825,14 @@
       });
       D.save(state); closeSheet();
       toast(`已记下借款 ¥${D.fmtMoney(amount)}，不计入可用`);
-    } else {
-      const debt = (state.debts || []).find(d => d.id === a.debtId && Number(d.balance) > 0);
-      if (!debt) { toast("没有可还的欠款，先切换到借款", "error"); return; }
-      const real = Math.min(amount, Number(debt.balance) || amount);
+      const back = ["home", "ledger", "calendar", "debt"].includes(ui.route) ? ui.route : "home";
+      go(back);
+      return;
+    }
+    const debt = (state.debts || []).find(d => d.id === a.debtId && Number(d.balance) > 0);
+    if (!debt) { toast("没有可还的欠款，先切换到借款", "error"); return; }
+    const real = Math.min(amount, Number(debt.balance) || amount);
+    guardRepayment(real, () => {
       debt.balance = D.roundMoney(Math.max(0, Number(debt.balance || 0) - real));
       debt.paid = D.roundMoney((Number(debt.paid) || 0) + real);
       state.transactions.push({
@@ -1818,9 +1843,9 @@
       });
       D.save(state); closeSheet();
       toast(`已记还款 ¥${D.fmtMoney(real)}`);
-    }
-    const back = ["home", "ledger", "calendar", "debt"].includes(ui.route) ? ui.route : "home";
-    go(back);
+      const back = ["home", "ledger", "calendar", "debt"].includes(ui.route) ? ui.route : "home";
+      go(back);
+    });
   }
 
   /* ---------------- 账目详情 ---------------- */
@@ -2164,6 +2189,41 @@
     };
     input.click();
   }
+  function auditState() {
+    const issues = [];
+    const debts = state.debts || [];
+    const byId = new Map();
+    (state.transactions || []).forEach(t => {
+      if (!t.id) issues.push("有一笔账目缺少 ID");
+      if (byId.has(t.id)) issues.push(`账目 ID 重复：${t.id}`);
+      byId.set(t.id, t);
+      if (!isFinite(Number(t.amount)) || Number(t.amount) < 0) issues.push(`账目金额异常：${t.merchant || t.id}`);
+      if (t.type === "debt" && t.debtId && !debts.some(d => d.id === t.debtId)) issues.push(`还款记录找不到欠款：${t.merchant || t.id}`);
+      if (t.type === "borrow" && t.debtId && !debts.some(d => d.id === t.debtId)) issues.push(`借款记录找不到欠款：${t.merchant || t.id}`);
+    });
+    debts.forEach(d => {
+      ["principal", "balance", "paid", "minPayment", "apr"].forEach(k => {
+        if (!isFinite(Number(d[k])) || Number(d[k]) < 0) issues.push(`${d.creditor || d.id} 的 ${k} 不是有效非负数`);
+      });
+      if (!d.dueDate || isNaN(D.parseDate(d.dueDate).getTime())) issues.push(`${d.creditor || d.id} 的还款日无效`);
+      const expected = Number(d.principal || 0) + Number(d.reconcileAdjustment || 0) - Number(d.paid || 0);
+      if (Math.abs(expected - Number(d.balance || 0)) > 0.01) issues.push(`${d.creditor || d.id} 的本金 / 已还 / 余额对不上，差 ¥${D.fmtMoney(Math.abs(expected - Number(d.balance || 0)))}`);
+    });
+    return issues;
+  }
+
+  function openDataAudit() {
+    const issues = auditState();
+    openSheet({
+      title: "数据体检",
+      sub: `schema v${state.schemaVersion || 1} · 账目 ${state.transactions.length} 笔 · 欠款 ${(state.debts || []).length} 笔`,
+      body: issues.length
+        ? `<div class="audit-list">${issues.map(x => `<div class="audit-row"><span class="audit-dot"></span><span>${esc(x)}</span></div>`).join("")}</div>`
+        : `<div class="empty" style="padding:24px"><div class="empty-orb" style="background:#eef7d3;color:#52661a">${icon("check-circle")}</div><b>没有发现明显的对账问题</b><p>欠款本金、已还、余额，以及借款 / 还款关联都正常。</p></div>`,
+      foot: `<button class="btn btn-primary btn-block" data-action="close-sheet">知道了</button>`
+    });
+  }
+
   function openClearSheet() {
     openSheet({
       title: "清空全部数据？",
@@ -2285,8 +2345,16 @@
         break;
       }
       case "view-image": openImageViewer(el.dataset.id, el.dataset.tx); break;
-      case "close-sheet": closeSheet(); break;
+      case "repay-anyway": {
+        const fn = ui.repayProceed; ui.repayProceed = null; closeSheet(); if (fn) fn(); break;
+      }
+      case "repay-add-income": {
+        ui.repayProceed = null; closeSheet(); openAddSheet({ type: "income" });
+        toast("先补记真实收入，再回来记还款"); break;
+      }
+      case "close-sheet": ui.repayProceed = null; closeSheet(); break;
       case "open-budget": openBudgetSheet(); break;
+      case "open-data-audit": openDataAudit(); break;
       case "open-meals": openMealsSheet(); break;
       case "open-fixed": openFixedSheet(); break;
       case "open-habit-budget": openHabitBudgetSheet(); break;
@@ -2305,7 +2373,8 @@
         const balance = D.parseAmountInput($("#debt-balance").value);
         const apr = D.parseAmountInput($("#debt-apr").value);
         const minPayment = D.parseAmountInput($("#debt-min").value);
-        const dueDay = Math.max(1, Math.min(28, Number($("#debt-day").value) || 1));
+        const dueDate = $("#debt-date").value || D.dateKey(D.addDays(new Date(), 30));
+        const dueDay = Math.max(1, Math.min(31, D.parseDate(dueDate).getDate() || 1));
         const paid = D.parseAmountInput($("#debt-paid").value);
         if (!creditor) { toast("填一下债权人", "error"); break; }
         if (!isFinite(balance) || balance < 0) { toast("当前余额不能小于 0", "error"); break; }
@@ -2315,8 +2384,9 @@
           balance: D.roundMoney(Math.max(0, balance)),
           apr: isFinite(apr) ? Math.max(0, apr) : 0,
           minPayment: isFinite(minPayment) ? Math.max(0, minPayment) : 0,
-          dueDay,
-          paid: isFinite(paid) ? Math.max(0, paid) : Math.max(0, (principal || balance) - balance)
+          dueDay, dueDate,
+          paid: isFinite(paid) ? Math.max(0, paid) : Math.max(0, (principal || balance) - balance),
+          reconcileAdjustment: D.roundMoney(balance - ((isFinite(principal) ? principal : balance) - (isFinite(paid) ? paid : 0)))
         };
         const id = el.dataset.id;
         if (id) {
@@ -2367,16 +2437,20 @@
         const date = $("#pay-date").value ? new Date($("#pay-date").value) : new Date();
         if (isNaN(date.getTime())) { toast("日期格式不对", "error"); break; }
         const real = Math.min(amount, Number(debt.balance) || amount);
-        debt.balance = D.roundMoney(Math.max(0, Number(debt.balance || 0) - real));
-        debt.paid = D.roundMoney((Number(debt.paid) || 0) + real);
-        state.transactions.push({
-          id: D.uid("tx"), type: "debt", amount: real, date: localInputValue(date),
-          merchant: "还款 · " + debt.creditor, description: $("#pay-note").value.trim() || "还款",
-          category: "debt", source: $("#pay-source").value || "manual", status: "confirmed",
-          includeInBudget: false, debtId: debt.id, note: $("#pay-note").value.trim(),
-          imageIds: [], createdAt: new Date().toISOString()
+        const payNote = $("#pay-note").value.trim();
+        const paySource = $("#pay-source").value || "manual";
+        guardRepayment(real, () => {
+          debt.balance = D.roundMoney(Math.max(0, Number(debt.balance || 0) - real));
+          debt.paid = D.roundMoney((Number(debt.paid) || 0) + real);
+          state.transactions.push({
+            id: D.uid("tx"), type: "debt", amount: real, date: localInputValue(date),
+            merchant: "还款 · " + debt.creditor, description: payNote || "还款",
+            category: "debt", source: paySource, status: "confirmed",
+            includeInBudget: false, debtId: debt.id, note: payNote,
+            imageIds: [], createdAt: new Date().toISOString()
+          });
+          D.save(state); closeSheet(); render(); toast(`已记还款 ¥${D.fmtMoney(real)}`);
         });
-        D.save(state); closeSheet(); render(); toast(`已记还款 ¥${D.fmtMoney(real)}`);
         break;
       }
       case "open-search": openSearchSheet(); break;
@@ -2812,7 +2886,20 @@
   window.addEventListener("appinstalled", () => { ui.installPrompt = null; toast("轻账已安装到桌面"); });
 
   window.addEventListener("qz-save-error", () => {
-    toast("手机存储空间不足，请先导出 CSV 或删除旧账目", "error");
+    state = D.load();
+    closeSheet();
+    render();
+    toast("保存失败，已恢复到上次保存的版本；请先导出备份或清理空间", "error");
+  });
+
+  window.addEventListener("storage", e => {
+    if (!e.key || e.key !== D.STORAGE_KEY || !e.newValue) return;
+    try {
+      state = D.migrate(JSON.parse(e.newValue));
+      closeSheet();
+      render();
+      toast("另一个页面更新了账本，已同步最新数据");
+    } catch (err) {}
   });
 
   window.addEventListener("error", e => {

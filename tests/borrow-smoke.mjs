@@ -26,7 +26,7 @@ await setVal("#add-amount", "300");
 await setVal("#add-debt-creditor", "测试借款");
 await setVal("#add-debt-apr", "12");
 await setVal("#add-debt-min", "100");
-await setVal("#add-debt-day", "8");
+await setVal("#add-debt-date", "2027-03-08");
 await click('[data-action="save-debt-add"]');
 await wait(700);
 const saved = await ev("JSON.parse(localStorage.getItem('qz_state_v1')||'{}')");
@@ -45,6 +45,16 @@ await wait(700);
 const after = await ev("JSON.parse(localStorage.getItem('qz_state_v1')||'{}')");
 const paidDebt = after.debts.find(d => d.id === debt.id);
 ok(paidDebt && paidDebt.balance === 250 && paidDebt.paid === 50, "还款更新余额和已还金额");
+
+await click('[data-action="navigate"][data-route="debt"]');
+await click(`[data-action="edit-debt"][data-id="${debt.id}"]`);
+ok(await ev("document.querySelector('#debt-date')?.type === 'date'"), "还款日使用年月日选择器");
+await setVal("#debt-date", "2027-03-15");
+await click('[data-action="save-debt"]');
+await wait(600);
+const afterDate = await ev("JSON.parse(localStorage.getItem('qz_state_v1')||'{}')");
+const dated = afterDate.debts.find(d => d.id === debt.id);
+ok(dated && dated.dueDate === "2027-03-15", "还款日可修改并保存", dated && dated.dueDate);
 
 console.log(`\n通过 ${pass}，失败 ${fail}`);
 if (fail) process.exit(1);

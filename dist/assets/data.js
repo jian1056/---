@@ -50,6 +50,7 @@
   function defaultState() {
     return {
       version: 1,
+      schemaVersion: 2,
       hasOnboarded: false,
       demo: false,
       profile: {
@@ -108,6 +109,7 @@
   function migrate(saved) {
     const base = defaultState();
     const s = Object.assign(base, saved || {});
+    s.schemaVersion = 2;
     s.profile = Object.assign(base.profile, (saved && saved.profile) || {});
     s.profile.monthlyBudget = Math.max(0, Number(s.profile.monthlyBudget) || 0);
     s.profile.meals = Object.assign({ breakfast: 5, lunch: 15, dinner: 14 }, (s.profile && s.profile.meals) || {});
@@ -115,6 +117,16 @@
     s.profile.privacy = Object.assign({ pinHash: "", salt: "", hideAmounts: false }, (saved && saved.profile && saved.profile.privacy) || {});
     s.profile.protectedCategories = Array.isArray(s.profile.protectedCategories) ? s.profile.protectedCategories : ["food", "transport", "health", "social"];
     s.debts = Array.isArray(s.debts) ? s.debts : [];
+    s.debts.forEach(d => {
+      d.dueDay = Math.max(1, Math.min(31, Number(d.dueDay) || 1));
+      if (!d.dueDate || isNaN(parseDate(d.dueDate).getTime())) d.dueDate = dateKey(nextDebtDue(d.dueDay, new Date()));
+      d.principal = Math.max(0, Number(d.principal) || 0);
+      d.balance = Math.max(0, Number(d.balance) || 0);
+      d.paid = Math.max(0, Number(d.paid) || 0);
+      d.minPayment = Math.max(0, Number(d.minPayment) || 0);
+      d.apr = Math.max(0, Number(d.apr) || 0);
+      d.reconcileAdjustment = isFinite(Number(d.reconcileAdjustment)) ? Number(d.reconcileAdjustment) : 0;
+    });
     s.context = Object.assign(base.context, (saved && saved.context) || {});
     s.context.courses = Array.isArray(s.context.courses) ? s.context.courses : [];
     s.context.events = Array.isArray(s.context.events) ? s.context.events : [];
@@ -268,11 +280,14 @@
 
     const fixed = (profile.fixedExpenses || []).reduce((s, f) => s + (Number(f.amount) || 0), 0);
     const todayDay = now.getDate();
+    const todayKey = dateKey(now);
     const upcomingFixed = (profile.fixedExpenses || []).reduce((s, f) => {
-      const d = Math.max(1, Math.min(28, Number(f.day) || 1));
-      let fixedDate = new Date(cycle.start.getFullYear(), cycle.start.getMonth(), d);
-      if (fixedDate < cycle.start) fixedDate = new Date(cycle.start.getFullYear(), cycle.start.getMonth() + 1, d);
-      return s + (fixedDate >= startOfDay(now) && fixedDate <= cycle.end ? (Number(f.amount) || 0) : 0);
+      const d = Math.max(1, Math.min(31, Number(f.day) || 1));
+      let fixedDate = new Date(cycle.start.getFullYear(), cycle.start.getMonth(), Math.min(d, daysInMonth(cycle.start.getFullYear(), cycle.start.getMonth())));
+      if (fixedDate < cycle.start) fixedDate = new Date(cycle.start.getFullYear(), cycle.start.getMonth() + 1, Math.min(d, daysInMonth(cycle.start.getFullYear(), cycle.start.getMonth() + 1)));
+      const paidToday = txs.some(t => t.type === "expense" && t.status === "confirmed" && dateKey(parseDate(t.date)) === todayKey && t.category === f.cat && Number(t.amount) >= Number(f.amount) - 0.01);
+      const shouldReserve = fixedDate > startOfDay(now) || (dateKey(fixedDate) === todayKey && !paidToday);
+      return s + (shouldReserve && fixedDate <= cycle.end ? (Number(f.amount) || 0) : 0);
     }, 0);
     const reserve = Math.max(0, upcomingFixed);
     const safeDaily = cycle.daysLeft > 0 ? Math.max(0, (available - reserve) / cycle.daysLeft) : 0;
@@ -451,10 +466,17 @@
   }
   function nextDebtDue(day, ref) {
     const now = startOfDay(ref || new Date());
-    const d = Math.max(1, Math.min(28, Number(day) || 1));
-    let x = new Date(now.getFullYear(), now.getMonth(), d);
-    if (x < now) x = new Date(now.getFullYear(), now.getMonth() + 1, d);
+    const d = Math.max(1, Math.min(31, Number(day) || 1));
+    let x = new Date(now.getFullYear(), now.getMonth(), Math.min(d, daysInMonth(now.getFullYear(), now.getMonth())));
+    if (x < now) x = new Date(now.getFullYear(), now.getMonth() + 1, Math.min(d, daysInMonth(now.getFullYear(), now.getMonth() + 1)));
     return x;
+  }
+  function debtDueDate(debt, ref) {
+    if (debt && debt.dueDate) {
+      const d = parseDate(debt.dueDate);
+      if (!isNaN(d.getTime())) return d;
+    }
+    return nextDebtDue(debt && debt.dueDay, ref || new Date());
   }
   function debtSummary(state, ref) {
     const now = ref ? new Date(ref) : new Date();
@@ -492,7 +514,7 @@
     const feasible = capacityAfter >= minTotal || minTotal === 0;
     const payment = feasible ? Math.max(minTotal, capacityAfter) : 0;
     const payoff = feasible && debts.length && payment > 0 ? simulatePayoff(debts, payment, state.profile.debtStrategy || "avalanche") : null;
-    const dueList = debts.map(d => Object.assign({}, d, { nextDue: nextDebtDue(d.dueDay, now) })).sort((a, b) => a.nextDue - b.nextDue);
+    const dueList = debts.map(d => Object.assign({}, d, { nextDue: debtDueDate(d, now) })).sort((a, b) => a.nextDue - b.nextDue);
     return {
       stats, debts, dueList, totalBalance, totalPrincipal, totalPaid, minTotal,
       capacity, gap, feasible, payment, capacityAfter, protectedKeys, protectedLabels,
@@ -545,7 +567,8 @@
   function debtsDueOn(state, date) {
     const d = parseDate(date);
     if (isNaN(d)) return [];
-    return activeDebts(state).filter(x => Number(x.dueDay) === d.getDate());
+    const key = dateKey(d);
+    return activeDebts(state).filter(x => dateKey(debtDueDate(x, d)) === key);
   }
 
   /* ---------- 分类规则 ---------- */
@@ -895,9 +918,9 @@
       note: "高数第 5 章"
     });
     s.debts = [
-      { id: "debt_demo_1", creditor: "平台借款", principal: 8000, balance: 6800, apr: 18.25, minPayment: 1200, dueDay: 5, paid: 1200, note: "高息，优先处理" },
-      { id: "debt_demo_2", creditor: "信用卡", principal: 3500, balance: 2480, apr: 12, minPayment: 500, dueDay: 20, paid: 1020, note: "" },
-      { id: "debt_demo_3", creditor: "朋友", principal: 4500, balance: 3200, apr: 0, minPayment: 400, dueDay: 15, paid: 1300, note: "无息，可以后还" }
+      { id: "debt_demo_1", creditor: "平台借款", principal: 8000, balance: 6800, apr: 18.25, minPayment: 1200, dueDay: 5, dueDate: dateKey(addDays(today, 5)), paid: 1200, reconcileAdjustment: 0, note: "高息，优先处理" },
+      { id: "debt_demo_2", creditor: "信用卡", principal: 3500, balance: 2480, apr: 12, minPayment: 500, dueDay: 20, dueDate: dateKey(addDays(today, 20)), paid: 1020, reconcileAdjustment: 0, note: "" },
+      { id: "debt_demo_3", creditor: "朋友", principal: 4500, balance: 3200, apr: 0, minPayment: 400, dueDay: 15, dueDate: dateKey(addDays(today, 15)), paid: 1300, reconcileAdjustment: 0, note: "无息，可以后还" }
     ];
     s.transactions.forEach(t => {
       if (t.type === "expense" && socialDates.some(d => dateKey(d) === String(t.date).slice(0, 10)) && (t.category === "fun" || t.category === "food")) {
@@ -993,7 +1016,7 @@
     weekdayCN, monthCN, dateLabel, fullDateLabel, monthDay, timeHM, pad2,
     weekIndexFor, weekMatches, courseActive, courseHours, classLoadForWeek,
     eventsForDate, socialEventsInMonth, computeHabit,
-    debtSummary, simulatePayoff, debtsDueOn, nextDebtDue,
+    debtSummary, simulatePayoff, debtsDueOn, nextDebtDue, debtDueDate,
     fmtMoney, fmtSmart, parseAmountInput, roundMoney, roundHalf,
     cycleFor, computeStats, classify, incomeCategory, enrich, makeDedupe,
     generateDay, missingDays, buildAutoTransactions, autoPreview,
