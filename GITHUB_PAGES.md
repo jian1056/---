@@ -4,8 +4,18 @@
 
 ## 一次性准备
 
-1. 在 GitHub 新建一个仓库，例如 `qingzhang`。
-2. 把当前目录上传到仓库的 `main` 分支。
+1. 在 GitHub 新建一个**空仓库**，例如 `qingzhang`，不要勾选自动生成 README。
+2. 在项目目录里推送本地 `main`：
+
+```bash
+cd "C:\Users\jian\Desktop\记账软件"
+git remote add origin https://github.com/<你的用户名>/<仓库名>.git
+git push -u origin main
+```
+
+> 当前项目已经初始化了本地 Git，`main` 分支已有提交，只差远程地址和 GitHub 认证。
+> 如果使用 GitHub Desktop：选择 **Add existing repository**，添加这个目录，然后点 **Publish repository**。
+
 3. 仓库 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**。
 4. 打开 **Actions → Deploy static site to GitHub Pages → Run workflow**。
 

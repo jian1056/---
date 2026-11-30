@@ -62,6 +62,8 @@
 - 部署时保持目录结构不变，`manifest.webmanifest`、`sw.js`、`icons/` 都在同一级。
 - 在 Android Chrome 打开后，菜单里选择「安装应用」或「添加到主屏幕」。
 
+GitHub Pages 的自动部署已经配置好：见 [GITHUB_PAGES.md](GITHUB_PAGES.md)。把仓库 push 到 `main` 后，Pages 工作流会构建 `dist/` 并发布。
+
 本地预览：
 
 ```bash
