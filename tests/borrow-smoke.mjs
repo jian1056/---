@@ -1,0 +1,51 @@
+/* 借款 / 还款入口冒烟测试：需要 8123 服务 + 9226 CDP */
+const list = await (await fetch("http://127.0.0.1:9226/json/list")).json();
+const target = list.find(t => t.type === "page" && !t.url.startsWith("edge://") && !t.url.startsWith("chrome-extension://"));
+const ws = new WebSocket(target.webSocketDebuggerUrl);
+await new Promise((r, j) => { ws.addEventListener("open", r); ws.addEventListener("error", j); });
+let id = 0; const pending = new Map();
+ws.addEventListener("message", e => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } });
+const send = (method, params = {}) => new Promise((res, rej) => { const i = ++id; pending.set(i, m => m.error ? rej(new Error(m.error.message)) : res(m.result)); ws.send(JSON.stringify({ id: i, method, params })); });
+const ev = async expression => { const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.text); return r.result.value; };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const click = async sel => { const ok = await ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return false;e.click();return true})()`); if (!ok) throw new Error("no " + sel); await wait(350); };
+const setVal = async (sel, v) => { const ok = await ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return false;e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('input',{bubbles:true}));return true})()`); if (!ok) throw new Error("no input " + sel); };
+let pass = 0, fail = 0;
+const ok = (c, n, d) => { if (c) { pass++; console.log("  ok  " + n); } else { fail++; console.log("  FAIL " + n + (d ? " — " + d : "")); } };
+await send("Page.enable"); await send("Network.enable"); await send("Network.setCacheDisabled", { cacheDisabled: true });
+await send("Page.navigate", { url: "http://127.0.0.1:8123/?demo=calendar&qa=1&t=" + Date.now() + "#home" });
+await wait(1200);
+await click('[data-action="open-add"]');
+await click('[data-action="add-type"][data-type="debt"]');
+ok(await ev("!!document.querySelector('.debt-mode-switch')"), "记一笔出现借款 / 还款模式");
+ok(await ev("document.querySelector('.debt-mode-switch .active')?.innerText === '还款'"), "有欠款时默认还款");
+
+await click('[data-action="add-debt-mode"][data-mode="borrow"]');
+ok(await ev("!!document.querySelector('#add-debt-creditor')"), "借款表单可用");
+await setVal("#add-amount", "300");
+await setVal("#add-debt-creditor", "测试借款");
+await setVal("#add-debt-apr", "12");
+await setVal("#add-debt-min", "100");
+await setVal("#add-debt-day", "8");
+await click('[data-action="save-debt-add"]');
+await wait(700);
+const saved = await ev("JSON.parse(localStorage.getItem('qz_state_v1')||'{}')");
+const debt = saved.debts.find(d => d.creditor === "测试借款");
+const borrowTx = saved.transactions.find(t => t.type === "borrow" && t.debtId === debt?.id);
+ok(!!debt && !!borrowTx, "生成借款负债和账目");
+ok(borrowTx && borrowTx.includeInBudget === false, "借款不计入可用");
+
+await click('[data-action="open-add"]');
+await click('[data-action="add-type"][data-type="debt"]');
+ok(await ev("document.querySelector('.debt-mode-switch .active')?.innerText === '还款'"), "再次进入默认还款");
+await setVal("#add-amount", "50");
+await ev(`(()=>{const e=document.querySelector('#add-debt-id');e.value=${JSON.stringify(debt.id)};e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+await click('[data-action="save-debt-add"]');
+await wait(700);
+const after = await ev("JSON.parse(localStorage.getItem('qz_state_v1')||'{}')");
+const paidDebt = after.debts.find(d => d.id === debt.id);
+ok(paidDebt && paidDebt.balance === 250 && paidDebt.paid === 50, "还款更新余额和已还金额");
+
+console.log(`\n通过 ${pass}，失败 ${fail}`);
+if (fail) process.exit(1);
+ws.close();

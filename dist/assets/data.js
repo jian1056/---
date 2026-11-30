@@ -20,7 +20,8 @@
     refund: { key: "refund", label: "退款", icon: "rotate-ccw", color: "#3d9fbf", tint: "#e8f6fa" },
     other_income: { key: "other_income", label: "其他收入", icon: "arrow-down-left", color: "#5a9f7c", tint: "#eaf6f0" },
     transfer: { key: "transfer", label: "转账", icon: "transfer", color: "#8b8f83", tint: "#f1f0ea" },
-    debt: { key: "debt", label: "还款", icon: "credit-card", color: "#c4543e", tint: "#fbeae5" }
+    debt: { key: "debt", label: "还款", icon: "credit-card", color: "#c4543e", tint: "#fbeae5" },
+    borrow: { key: "borrow", label: "借款", icon: "wallet", color: "#a56a18", tint: "#fbf0d8" }
   };
 
   const EXPENSE_CATS = ["food", "transport", "study", "shopping", "fun", "housing", "telecom", "health", "social", "other"];
@@ -123,7 +124,7 @@
       if (!t.id) t.id = uid("tx");
       if (!t.status) t.status = "confirmed";
       if (typeof t.includeInBudget !== "boolean") t.includeInBudget = t.type === "income" ? true : false;
-      if (!t.category) t.category = t.type === "transfer" ? "transfer" : (t.type === "income" ? "other_income" : "other");
+      if (!t.category) t.category = t.type === "transfer" ? "transfer" : (t.type === "income" ? "other_income" : t.type === "borrow" ? "borrow" : "other");
       if (!t.source) t.source = "manual";
       if (!t.scene) t.scene = "";
       if (!Array.isArray(t.imageIds)) t.imageIds = [];
@@ -937,7 +938,7 @@
     const rows = state.transactions
       .slice()
       .sort((a, b) => parseDate(a.date) - parseDate(b.date))
-      .map(t => [t.date.replace("T", " "), t.type === "expense" ? "支出" : t.type === "income" ? "收入" : t.type === "debt" ? "还款" : "转账", t.amount.toFixed(2), (CATEGORIES[t.category] || CATEGORIES.other).label, t.merchant, t.description, (SOURCES[t.source] || SOURCES.manual).full, t.status === "pending" ? "待确认" : t.status === "excluded" ? "已排除" : "已确认", t.note].map(esc).join(","));
+      .map(t => [t.date.replace("T", " "), t.type === "expense" ? "支出" : t.type === "income" ? "收入" : t.type === "debt" ? "还款" : t.type === "borrow" ? "借款" : "转账", t.amount.toFixed(2), (CATEGORIES[t.category] || CATEGORIES.other).label, t.merchant, t.description, (SOURCES[t.source] || SOURCES.manual).full, t.status === "pending" ? "待确认" : t.status === "excluded" ? "已排除" : "已确认", t.note].map(esc).join(","));
     return "\uFEFF" + head.map(esc).join(",") + "\n" + rows.join("\n");
   }
 

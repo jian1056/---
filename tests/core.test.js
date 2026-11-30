@@ -188,6 +188,21 @@ near(debtStats.debtPaid, 200, "还款金额单独统计");
 near(debtStats.available, 800, "还款从可用额度扣除");
 near(debtStats.spent, 0, "还款不进入消费统计");
 
+const borrowState = Object.assign(D.defaultState(), {
+  profile: Object.assign(D.defaultState().profile, { monthlyBudget: 1000, fixedExpenses: [] }),
+  debts: [{ id: "b1", creditor: "测试借款", principal: 300, balance: 300, apr: 12, minPayment: 100, dueDay: 8, paid: 0 }],
+  transactions: [{
+    id: "b1tx", type: "borrow", amount: 300, date: "2026-11-02T12:00:00",
+    category: "borrow", status: "confirmed", source: "manual", debtId: "b1"
+  }]
+});
+const borrowStats = D.computeStats(borrowState, new Date(2026, 10, 15, 12, 0));
+const borrowPlan = D.debtSummary(borrowState, new Date(2026, 10, 15, 12, 0));
+near(borrowStats.available, 1000, "借款不增加本月可用");
+near(borrowStats.spent, 0, "借款不进入消费统计");
+eq(borrowStats.income, 0, "借款不计入收入");
+eq(borrowPlan.totalBalance, 300, "借款增加欠款余额");
+
 console.log("\n[12] 生活费下限");
 const negativeBudget = D.migrate({ profile: { monthlyBudget: -500 } });
 eq(negativeBudget.profile.monthlyBudget, 0, "旧数据负数生活费归零");
