@@ -86,7 +86,14 @@ python -m http.server 8123
 - 工作流：`.github/workflows/android.yml`
 - 说明：[packaging/README.md](packaging/README.md)
 
-把项目上传到 GitHub 后，在 Actions 里手动运行 **Build Android APK**，会产出可安装的 debug APK。当前开发环境没有 Android SDK，也没有外网下载权限，因此这里不附预编译 APK，但构建链路和配置已经准备好。
+已通过 GitHub Actions 成功构建 **debug 测试 APK**：
+
+- 下载地址：<https://github.com/jian1056/---/releases/download/android-test-2026-11-30/qingzhang-debug.apk>
+- 测试说明：[APK测试说明.md](APK测试说明.md)
+- Release 页面：<https://github.com/jian1056/---/releases/tag/android-test-2026-11-30>
+- 构建记录：<https://github.com/jian1056/---/actions/workflows/android.yml>
+
+这是测试包，不是应用商店正式版；包名 `com.qingzhang.app`，Android 8.0+。debug 签名可能在后续构建中变化，覆盖安装失败时需要先备份再卸载重装。
 
 ## 导入账单
 

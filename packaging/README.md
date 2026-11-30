@@ -2,7 +2,7 @@
 
 轻账本体是纯前端 PWA，可以先直接用浏览器运行。若想得到可安装的 APK，可用 Capacitor 把 `dist/` 包进 Android WebView。
 
-> 当前开发环境没有 Android SDK，也没有外网下载权限，因此没有在这里直接产出 APK。下面的配置和 GitHub Actions 工作流已准备好；在具备 Android SDK 的电脑或 GitHub Actions 上可构建。
+> 本项目已经通过 GitHub Actions 成功产出 debug APK。下面的配置和本地构建步骤仍然适用于后续自定义构建；正式发布前需要换成自己的 release keystore。
 
 ## 方式一：GitHub Actions（推荐，不装 Android Studio）
 
