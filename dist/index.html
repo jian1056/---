@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+  <meta name="theme-color" content="#f4f1e8">
+  <meta name="description" content="轻账：给大学生的本地记账 App。导入微信、支付宝、银行卡账单，自动识别待分类账目，按餐标智能补记。">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="apple-mobile-web-app-title" content="轻账">
+  <title>轻账 · 大学生记账</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+  <div id="app">
+    <main id="screen" class="screen"></main>
+    <nav id="tabbar" class="tabbar" aria-label="主导航"></nav>
+  </div>
+  <div id="onboard-root"></div>
+  <div id="overlay-root"></div>
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+  <noscript>
+    <div style="padding:40px;text-align:center;font-family:sans-serif">
+      <h1>轻账需要开启 JavaScript</h1>
+      <p>请在浏览器设置中允许 JavaScript 后重新打开。</p>
+    </div>
+  </noscript>
+  <script src="assets/icons.js"></script>
+  <script src="assets/parser.js"></script>
+  <script src="assets/data.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>

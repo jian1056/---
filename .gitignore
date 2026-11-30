@@ -1,0 +1,22 @@
+# 本地浏览器测试配置（体积很大）
+.edge-*
+.ff*
+.msedge-*
+
+# 测试中间产物
+tests/raw-*
+tests/qa-*
+tests/browser-result.html
+tests/shot-home-full.png
+
+# Capacitor / Android 生成物
+packaging/node_modules/
+packaging/android/
+packaging/.gradle/
+
+# 打包产物（GitHub 只保存源码，不提交 zip）
+*.zip
+
+# 系统文件
+.DS_Store
+Thumbs.db

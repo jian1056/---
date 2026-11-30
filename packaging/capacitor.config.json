@@ -1,0 +1,8 @@
+{
+  "appId": "com.qingzhang.app",
+  "appName": "轻账",
+  "webDir": "../dist",
+  "android": {
+    "allowMixedContent": false
+  }
+}

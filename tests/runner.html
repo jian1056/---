@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>轻账测试</title>
+  <style>
+    body { font: 14px/1.6 ui-monospace, Consolas, monospace; padding: 24px; background: #f4f1e8; color: #1c211a; }
+    h1 { font-size: 18px; }
+    .ok { color: #2f7d52; }
+    .fail { color: #b53d2a; font-weight: 700; }
+    #summary { margin: 12px 0; padding: 10px 12px; border-radius: 8px; background: #fffdf7; border: 1px solid #ddd6c5; }
+  </style>
+</head>
+<body>
+  <h1>轻账 · 浏览器解析测试</h1>
+  <div id="summary">运行中…</div>
+  <div id="results"></div>
+  <script src="../assets/icons.js"></script>
+  <script src="../assets/parser.js"></script>
+  <script src="../assets/data.js"></script>
+  <script>
+    (async function () {
+      const P = QZ.parser;
+      const D = QZ.data;
+      let pass = 0, fail = 0;
+      const lines = [];
+      function ok(cond, name, detail) {
+        if (cond) { pass++; lines.push('<div class="ok">ok   ' + name + '</div>'); }
+        else { fail++; lines.push('<div class="fail">FAIL ' + name + (detail ? ' — ' + detail : '') + '</div>'); }
+      }
+      async function file(name, type) {
+        const res = await fetch('../samples/' + name);
+        const buf = await res.arrayBuffer();
+        return new File([buf], name, { type: type || '' });
+      }
+      try {
+        const wx = await P.parseFile(await file('wechat-sample.csv', 'text/csv'));
+        ok(wx.platform === 'wechat', 'CSV 文件识别为微信');
+        ok(wx.transactions.length === 5, '微信 5 笔有效', String(wx.transactions.length));
+
+        const ali = await P.parseFile(await file('alipay-sample-gbk.csv', 'text/csv'));
+        ok(ali.platform === 'alipay', 'GBK 文件识别为支付宝');
+        ok(ali.encoding === 'GBK', 'GBK 编码识别');
+        ok(ali.transactions.length === 5, '支付宝 5 笔', String(ali.transactions.length));
+
+        const bank = await P.parseFile(await file('bank-sample.csv', 'text/csv'));
+        ok(bank.platform === 'bank', '银行 CSV 识别');
+        ok(bank.transactions.length === 5, '银行 5 笔', String(bank.transactions.length));
+        ok(bank.transactions[1].type === 'income', '银行收入方向');
+
+        const xlsx = await P.parseFile(await file('bank-sample.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'));
+        ok(xlsx.platform === 'bank', 'XLSX 识别为银行');
+        ok(xlsx.transactions.length === 5, 'XLSX 解析 5 笔', String(xlsx.transactions.length));
+        ok(Math.abs(xlsx.transactions[0].amount - 39) < 0.01, 'XLSX 金额');
+        ok(xlsx.transactions[1].type === 'income', 'XLSX 收入方向');
+        ok(xlsx.transactions[3].type === 'transfer', 'XLSX 信用卡还款 -> 转账');
+        ok(xlsx.transactions[0].date.indexOf('2026-11-28') === 0, 'XLSX 日期', xlsx.transactions[0].date);
+
+        const all = D.enrich(wx.transactions[0], D.defaultState().profile);
+        ok(all.category === 'food', '导入记录分类');
+        const store = D.seedDemo();
+        const stats = D.computeStats(store);
+        ok(stats.unmarked.length === 4, '示例待确认 4 笔', String(stats.unmarked.length));
+        ok(stats.available > 0, '示例可用余额');
+        const preview = D.autoPreview(store, { includeWeekend: true });
+        ok(preview.length > 0, '智能补记预览');
+      } catch (err) {
+        fail++;
+        lines.push('<div class="fail">EXCEPTION ' + (err && err.stack ? err.stack : err) + '</div>');
+      }
+      const summary = '通过 ' + pass + '，失败 ' + fail;
+      document.getElementById('summary').textContent = summary;
+      document.getElementById('summary').className = fail ? 'fail' : 'ok';
+      document.getElementById('results').innerHTML = lines.join('');
+      document.title = (fail ? 'FAIL ' : 'PASS ') + pass + '/' + (pass + fail);
+    })();
+  </script>
+</body>
+</html>
