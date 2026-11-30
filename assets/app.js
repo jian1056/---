@@ -366,6 +366,7 @@
 
   function renderTabbar() {
     const pending = pendingList().length;
+    const hasDebt = (state.debts || []).some(d => Number(d.balance) > 0);
     const items = [
       { route: "home", icon: "home", label: "首页" },
       { route: "ledger", icon: "receipt", label: "账目" },
@@ -374,7 +375,7 @@
       { route: "profile", icon: "user", label: "我的" }
     ];
     $("#tabbar").innerHTML = items.map(it => {
-      if (it.add) return `<button class="tab-add" data-action="open-add" aria-label="记一笔">${icon("plus")}</button>`;
+      if (it.add) return `<button class="tab-add ${hasDebt ? "debt-fab" : ""}" data-action="open-add" aria-label="记一笔${hasDebt ? "，当前有欠款" : ""}">${icon("plus")}</button>`;
       return `<button class="tab-item ${ui.route === it.route ? "active" : ""}" data-action="navigate" data-route="${it.route}">
         ${icon(it.icon)}<span>${it.label}</span>
         ${it.route === "ledger" && pending ? `<i class="nav-badge">${pending > 99 ? "99+" : pending}</i>` : ""}
@@ -1194,7 +1195,7 @@
 
       <div class="settings-group">
         <div class="settings-label">债务与还款</div>
-        ${settingsRow({ action: "navigate", route: "debt", icon: "credit-card", title: "欠款与还款计划", sub: "保护基本生活，再安排还债", val: (state.debts || []).length ? "¥" + D.fmtMoney(D.debtSummary(state).totalBalance) : "未记录" })}
+        ${settingsRow({ action: "navigate", route: "debt", icon: "credit-card", title: "欠款与还款计划", sub: "保护基本生活，再安排还债", danger: (state.debts || []).some(d => Number(d.balance) > 0), val: (state.debts || []).length ? "¥" + D.fmtMoney(D.debtSummary(state).totalBalance) : "未记录" })}
       </div>
 
       <div class="settings-group">

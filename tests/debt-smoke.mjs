@@ -1,6 +1,6 @@
 /* 欠款与还款记录冒烟测试：需要 8123 服务 + 9226 CDP */
 const list = await (await fetch("http://127.0.0.1:9226/json/list")).json();
-const target = list.find(t => t.type === "page" && t.url.includes("127.0.0.1"));
+const target = list.find(t => t.type === "page" && !t.url.startsWith("edge://") && !t.url.startsWith("chrome-extension://"));
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((r, j) => { ws.addEventListener("open", r); ws.addEventListener("error", j); });
 let id = 0; const pending = new Map();
@@ -44,6 +44,9 @@ const afterDelete = await evalJs("JSON.parse(localStorage.getItem('qz_state_v1')
 const restored = afterDelete.debts.find(d => d.id === "debt_demo_1");
 ok(!afterDelete.transactions.some(t => t.type === "debt" && t.debtId === "debt_demo_1"), "删除还款记录");
 ok(restored && restored.balance === 6800 && restored.paid === 1200, "删除后恢复余额与已还金额", restored && `${restored.balance}/${restored.paid}`);
+ok(await evalJs("document.querySelector('.tab-add.debt-fab') !== null"), "有欠款时中间加号变红");
+await click('.tab-add');
+ok(await evalJs("document.querySelector('#add-amount') !== null"), "中间加号仍打开记一笔");
 
 console.log(`\n通过 ${pass}，失败 ${fail}`);
 if (fail) process.exit(1);

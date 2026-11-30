@@ -453,6 +453,11 @@ svg { display: block; }
 }
 .tab-add:active { transform: translateY(-8px) scale(.92); }
 .tab-add .ic { width: 25px; height: 25px; stroke-width: 2.2; }
+.tab-add.debt-fab {
+  background: #c43626; color: #fff3ec;
+  box-shadow: 0 12px 26px -9px rgba(150, 38, 26, .72), 0 0 0 3px rgba(196, 54, 38, .12);
+}
+.tab-add.debt-fab .ic { stroke-width: 2.4; }
 
 /* 页面标题 */
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
@@ -1108,7 +1113,7 @@ body.privacy-hide .settings-val {
 .debt-page { padding-bottom: 6px; }
 .debt-head { display: flex; align-items: center; gap: 10px; margin-bottom: 15px; }
 .debt-back { flex: none; border-color: transparent; background: transparent; box-shadow: none; width: 34px; height: 40px; }
-.debt-add { flex: none; background: var(--forest); color: var(--lime); border-color: var(--forest); }
+.debt-add { flex: none; background: #c43626; color: #fff3ec; border-color: #c43626; }
 .debt-eyebrow { font-size: 9.5px; font-weight: 700; letter-spacing: .14em; color: var(--red); text-transform: uppercase; }
 .debt-head h1 { margin-top: 2px; font-size: 26px; font-weight: 850; letter-spacing: -.04em; }
 
@@ -3523,6 +3528,7 @@ body.privacy-hide .debt-payoff {
 
   function renderTabbar() {
     const pending = pendingList().length;
+    const hasDebt = (state.debts || []).some(d => Number(d.balance) > 0);
     const items = [
       { route: "home", icon: "home", label: "首页" },
       { route: "ledger", icon: "receipt", label: "账目" },
@@ -3531,7 +3537,7 @@ body.privacy-hide .debt-payoff {
       { route: "profile", icon: "user", label: "我的" }
     ];
     $("#tabbar").innerHTML = items.map(it => {
-      if (it.add) return `<button class="tab-add" data-action="open-add" aria-label="记一笔">${icon("plus")}</button>`;
+      if (it.add) return `<button class="tab-add ${hasDebt ? "debt-fab" : ""}" data-action="open-add" aria-label="记一笔${hasDebt ? "，当前有欠款" : ""}">${icon("plus")}</button>`;
       return `<button class="tab-item ${ui.route === it.route ? "active" : ""}" data-action="navigate" data-route="${it.route}">
         ${icon(it.icon)}<span>${it.label}</span>
         ${it.route === "ledger" && pending ? `<i class="nav-badge">${pending > 99 ? "99+" : pending}</i>` : ""}
@@ -4351,7 +4357,7 @@ body.privacy-hide .debt-payoff {
 
       <div class="settings-group">
         <div class="settings-label">债务与还款</div>
-        ${settingsRow({ action: "navigate", route: "debt", icon: "credit-card", title: "欠款与还款计划", sub: "保护基本生活，再安排还债", val: (state.debts || []).length ? "¥" + D.fmtMoney(D.debtSummary(state).totalBalance) : "未记录" })}
+        ${settingsRow({ action: "navigate", route: "debt", icon: "credit-card", title: "欠款与还款计划", sub: "保护基本生活，再安排还债", danger: (state.debts || []).some(d => Number(d.balance) > 0), val: (state.debts || []).length ? "¥" + D.fmtMoney(D.debtSummary(state).totalBalance) : "未记录" })}
       </div>
 
       <div class="settings-group">
