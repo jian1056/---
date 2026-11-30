@@ -21,7 +21,8 @@
     other_income: { key: "other_income", label: "其他收入", icon: "arrow-down-left", color: "#5a9f7c", tint: "#eaf6f0" },
     transfer: { key: "transfer", label: "转账", icon: "transfer", color: "#8b8f83", tint: "#f1f0ea" },
     debt: { key: "debt", label: "还款", icon: "credit-card", color: "#c4543e", tint: "#fbeae5" },
-    borrow: { key: "borrow", label: "借款", icon: "wallet", color: "#a56a18", tint: "#fbf0d8" }
+    borrow: { key: "borrow", label: "借款", icon: "wallet", color: "#a56a18", tint: "#fbf0d8" },
+    neutral: { key: "neutral", label: "不计收支", icon: "minus", color: "#8b8f83", tint: "#f1f0ea" }
   };
 
   const EXPENSE_CATS = ["food", "transport", "study", "shopping", "fun", "housing", "telecom", "health", "social", "other"];
@@ -136,7 +137,7 @@
       if (!t.id) t.id = uid("tx");
       if (!t.status) t.status = "confirmed";
       if (typeof t.includeInBudget !== "boolean") t.includeInBudget = t.type === "income" ? true : false;
-      if (!t.category) t.category = t.type === "transfer" ? "transfer" : (t.type === "income" ? "other_income" : t.type === "borrow" ? "borrow" : "other");
+      if (!t.category) t.category = t.type === "transfer" ? "transfer" : t.type === "income" ? "other_income" : t.type === "borrow" ? "borrow" : t.type === "neutral" ? "neutral" : "other";
       if (!t.source) t.source = "manual";
       if (!t.scene) t.scene = "";
       if (!Array.isArray(t.imageIds)) t.imageIds = [];
@@ -257,7 +258,7 @@
     const d = parseDate(t.date);
     return !isNaN(d) && d >= start && d <= end;
   }
-  function isCounted(t) { return t.status === "confirmed" && !t.exclude; }
+  function isCounted(t) { return t.status === "confirmed" && !t.exclude && t.type !== "neutral"; }
   function isPending(t) { return t.status === "pending" && !t.exclude; }
 
   /* ---------- 预算计算 ---------- */
@@ -961,7 +962,7 @@
     const rows = state.transactions
       .slice()
       .sort((a, b) => parseDate(a.date) - parseDate(b.date))
-      .map(t => [t.date.replace("T", " "), t.type === "expense" ? "支出" : t.type === "income" ? "收入" : t.type === "debt" ? "还款" : t.type === "borrow" ? "借款" : "转账", t.amount.toFixed(2), (CATEGORIES[t.category] || CATEGORIES.other).label, t.merchant, t.description, (SOURCES[t.source] || SOURCES.manual).full, t.status === "pending" ? "待确认" : t.status === "excluded" ? "已排除" : "已确认", t.note].map(esc).join(","));
+      .map(t => [t.date.replace("T", " "), t.type === "expense" ? "支出" : t.type === "income" ? "收入" : t.type === "debt" ? "还款" : t.type === "borrow" ? "借款" : t.type === "neutral" ? "不计收支" : "转账", t.amount.toFixed(2), (CATEGORIES[t.category] || CATEGORIES.other).label, t.merchant, t.description, (SOURCES[t.source] || SOURCES.manual).full, t.status === "pending" ? "待确认" : t.status === "excluded" ? "已排除" : "已确认", t.note].map(esc).join(","));
     return "\uFEFF" + head.map(esc).join(",") + "\n" + rows.join("\n");
   }
 

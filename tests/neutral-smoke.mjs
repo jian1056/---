@@ -1,0 +1,32 @@
+/* 待确认「不计收支」测试：需要 8123 服务 + 9226 CDP */
+const list = await (await fetch("http://127.0.0.1:9226/json/list")).json();
+const target = list.find(t => t.type === "page" && !t.url.startsWith("edge://") && !t.url.startsWith("chrome-extension://"));
+const ws = new WebSocket(target.webSocketDebuggerUrl);
+await new Promise((r, j) => { ws.addEventListener("open", r); ws.addEventListener("error", j); });
+let id = 0; const pending = new Map();
+ws.addEventListener("message", e => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } });
+const send = (method, params = {}) => new Promise((res, rej) => { const i = ++id; pending.set(i, m => m.error ? rej(new Error(m.error.message)) : res(m.result)); ws.send(JSON.stringify({ id: i, method, params })); });
+const ev = async expression => { const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.text); return r.result.value; };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const click = async sel => { const ok = await ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return false;e.click();return true})()`); if (!ok) throw new Error("no " + sel); await wait(400); };
+let pass = 0, fail = 0;
+const ok = (c, n, d) => { if (c) { pass++; console.log("  ok  " + n); } else { fail++; console.log("  FAIL " + n + (d ? " — " + d : "")); } };
+await send("Page.enable"); await send("Network.enable"); await send("Network.setCacheDisabled", { cacheDisabled: true });
+await send("Page.navigate", { url: "http://127.0.0.1:8123/?demo=calendar&qa=1&t=" + Date.now() + "#home" });
+await wait(1200);
+await click('[data-action="open-review"]');
+const before = await ev("document.querySelectorAll('.review-q-item').length");
+ok(before > 0, "打开待确认列表");
+ok(await ev("document.querySelectorAll('[data-action=\"review-neutral\"]').length > 0"), "非中性待确认出现「不计」按钮");
+await click('[data-action="review-neutral"]');
+await wait(500);
+const data = await ev("JSON.parse(localStorage.getItem('qz_state_v1')||'{}')");
+const neutral = data.transactions.find(t => t.type === "neutral");
+ok(!!neutral, "待确认可转为不计收支");
+ok(neutral && neutral.status === "confirmed", "转换后不再待确认");
+ok(neutral && neutral.category === "neutral" && neutral.includeInBudget === false, "不计收支字段正确");
+ok(await ev("document.querySelectorAll('.review-q-item').length === " + (before - 1)), "待确认列表减少一笔");
+
+console.log(`\n通过 ${pass}，失败 ${fail}`);
+if (fail) process.exit(1);
+ws.close();

@@ -758,6 +758,7 @@ textarea.input { height: 78px; padding: 11px 13px; resize: none; line-height: 1.
 .review-q-suggest .quick button { height: 27px; padding: 0 10px; border-radius: 8px; font-size: 10px; font-weight: 650; }
 .review-q-suggest .quick .ok { background: var(--forest); color: var(--lime); }
 .review-q-suggest .quick .edit { background: var(--paper-soft); color: var(--muted); border: 1px solid var(--line); }
+.review-q-suggest .quick .neutral { background: #f1f0ea; color: #6f7268; border: 1px solid var(--line); }
 .confidence { font-family: var(--num); font-size: 9px; opacity: .65; }
 
 /* 自动补记 */

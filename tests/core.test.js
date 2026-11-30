@@ -203,6 +203,18 @@ near(borrowStats.spent, 0, "借款不进入消费统计");
 eq(borrowStats.income, 0, "借款不计入收入");
 eq(borrowPlan.totalBalance, 300, "借款增加欠款余额");
 
+const neutralState = Object.assign(D.defaultState(), {
+  profile: Object.assign(D.defaultState().profile, { monthlyBudget: 1000, fixedExpenses: [] }),
+  transactions: [{
+    id: "n1", type: "neutral", amount: 200, date: "2026-11-02T12:00:00",
+    category: "neutral", status: "confirmed", source: "manual"
+  }]
+});
+const neutralStats = D.computeStats(neutralState, new Date(2026, 10, 15, 12, 0));
+near(neutralStats.available, 1000, "不计收支不改变可用");
+near(neutralStats.spent, 0, "不计收支不进入支出");
+eq(neutralStats.income, 0, "不计收支不进入收入");
+
 console.log("\n[12] 生活费下限");
 const negativeBudget = D.migrate({ profile: { monthlyBudget: -500 } });
 eq(negativeBudget.profile.monthlyBudget, 0, "旧数据负数生活费归零");

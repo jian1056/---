@@ -774,6 +774,7 @@ textarea.input { height: 78px; padding: 11px 13px; resize: none; line-height: 1.
 .review-q-suggest .quick button { height: 27px; padding: 0 10px; border-radius: 8px; font-size: 10px; font-weight: 650; }
 .review-q-suggest .quick .ok { background: var(--forest); color: var(--lime); }
 .review-q-suggest .quick .edit { background: var(--paper-soft); color: var(--muted); border: 1px solid var(--line); }
+.review-q-suggest .quick .neutral { background: #f1f0ea; color: #6f7268; border: 1px solid var(--line); }
 .confidence { font-family: var(--num); font-size: 9px; opacity: .65; }
 
 /* 自动补记 */
@@ -2272,7 +2273,8 @@ body.privacy-hide .debt-payoff {
     other_income: { key: "other_income", label: "其他收入", icon: "arrow-down-left", color: "#5a9f7c", tint: "#eaf6f0" },
     transfer: { key: "transfer", label: "转账", icon: "transfer", color: "#8b8f83", tint: "#f1f0ea" },
     debt: { key: "debt", label: "还款", icon: "credit-card", color: "#c4543e", tint: "#fbeae5" },
-    borrow: { key: "borrow", label: "借款", icon: "wallet", color: "#a56a18", tint: "#fbf0d8" }
+    borrow: { key: "borrow", label: "借款", icon: "wallet", color: "#a56a18", tint: "#fbf0d8" },
+    neutral: { key: "neutral", label: "不计收支", icon: "minus", color: "#8b8f83", tint: "#f1f0ea" }
   };
 
   const EXPENSE_CATS = ["food", "transport", "study", "shopping", "fun", "housing", "telecom", "health", "social", "other"];
@@ -2387,7 +2389,7 @@ body.privacy-hide .debt-payoff {
       if (!t.id) t.id = uid("tx");
       if (!t.status) t.status = "confirmed";
       if (typeof t.includeInBudget !== "boolean") t.includeInBudget = t.type === "income" ? true : false;
-      if (!t.category) t.category = t.type === "transfer" ? "transfer" : (t.type === "income" ? "other_income" : t.type === "borrow" ? "borrow" : "other");
+      if (!t.category) t.category = t.type === "transfer" ? "transfer" : t.type === "income" ? "other_income" : t.type === "borrow" ? "borrow" : t.type === "neutral" ? "neutral" : "other";
       if (!t.source) t.source = "manual";
       if (!t.scene) t.scene = "";
       if (!Array.isArray(t.imageIds)) t.imageIds = [];
@@ -2508,7 +2510,7 @@ body.privacy-hide .debt-payoff {
     const d = parseDate(t.date);
     return !isNaN(d) && d >= start && d <= end;
   }
-  function isCounted(t) { return t.status === "confirmed" && !t.exclude; }
+  function isCounted(t) { return t.status === "confirmed" && !t.exclude && t.type !== "neutral"; }
   function isPending(t) { return t.status === "pending" && !t.exclude; }
 
   /* ---------- 预算计算 ---------- */
@@ -3212,7 +3214,7 @@ body.privacy-hide .debt-payoff {
     const rows = state.transactions
       .slice()
       .sort((a, b) => parseDate(a.date) - parseDate(b.date))
-      .map(t => [t.date.replace("T", " "), t.type === "expense" ? "支出" : t.type === "income" ? "收入" : t.type === "debt" ? "还款" : t.type === "borrow" ? "借款" : "转账", t.amount.toFixed(2), (CATEGORIES[t.category] || CATEGORIES.other).label, t.merchant, t.description, (SOURCES[t.source] || SOURCES.manual).full, t.status === "pending" ? "待确认" : t.status === "excluded" ? "已排除" : "已确认", t.note].map(esc).join(","));
+      .map(t => [t.date.replace("T", " "), t.type === "expense" ? "支出" : t.type === "income" ? "收入" : t.type === "debt" ? "还款" : t.type === "borrow" ? "借款" : t.type === "neutral" ? "不计收支" : "转账", t.amount.toFixed(2), (CATEGORIES[t.category] || CATEGORIES.other).label, t.merchant, t.description, (SOURCES[t.source] || SOURCES.manual).full, t.status === "pending" ? "待确认" : t.status === "excluded" ? "已排除" : "已确认", t.note].map(esc).join(","));
     return "\uFEFF" + head.map(esc).join(",") + "\n" + rows.join("\n");
   }
 
@@ -3321,7 +3323,8 @@ body.privacy-hide .debt-payoff {
     installPrompt: null,
     sheetOpen: false,
     lastScroll: 0,
-    searchQuery: ""
+    searchQuery: "",
+    navStack: []
   };
   if (!["home", "ledger", "import", "calendar", "debt", "profile"].includes(ui.route)) ui.route = "home";
   if (params.get("action") === "import") ui.route = "import";
@@ -3340,7 +3343,7 @@ body.privacy-hide .debt-payoff {
   function srcOf(t) { return D.SOURCES[t.source] || D.SOURCES.manual; }
   function pendingList() { return state.transactions.filter(t => t.status === "pending" && !t.exclude).sort((a, b) => D.parseDate(b.date) - D.parseDate(a.date)); }
   function txById(id) { return state.transactions.find(t => t.id === id); }
-  function typeLabel(t) { return t.type === "income" ? "收入" : t.type === "transfer" ? "转账" : t.type === "debt" ? "还款" : t.type === "borrow" ? "借款" : "支出"; }
+  function typeLabel(t) { return t.type === "income" ? "收入" : t.type === "transfer" ? "转账" : t.type === "debt" ? "还款" : t.type === "borrow" ? "借款" : t.type === "neutral" ? "不计收支" : "支出"; }
   function signedAmount(t) { return (t.type === "expense" || t.type === "debt" ? "-" : t.type === "income" || t.type === "borrow" ? "+" : "") + "¥" + D.fmtMoney(t.amount); }
   function sourceClass(t) { return t.source === "auto" ? "auto" : t.source; }
   function localInputValue(d) {
@@ -3924,7 +3927,7 @@ body.privacy-hide .debt-payoff {
         <div class="tx-title">${esc(t.merchant)} ${pending ? '<span class="tag pending">待确认</span>' : ""}${t.auto ? '<span class="tag auto">补记</span>' : ""}</div>
         <div class="tx-meta"><span class="src ${sourceClass(t)}">${esc(srcOf(t).label)}</span><span class="sep"></span><span>${esc(c.label)}</span><span class="sep"></span><span>${D.timeHM(d)}</span>${(t.imageIds || []).length ? `<span class="image-count">${icon("camera")} ${t.imageIds.length}</span>` : ""}</div>
       </div>
-      <div class="tx-amount"><b class="${amountCls}">${signedAmount(t)}</b><span>${t.type === "transfer" ? "不计收支" : t.type === "debt" ? "还款" : t.type === "borrow" ? "借款" : t.status === "excluded" ? "已排除" : "已记"}</span></div>
+      <div class="tx-amount"><b class="${amountCls}">${signedAmount(t)}</b><span>${t.type === "transfer" || t.type === "neutral" ? "不计收支" : t.type === "debt" ? "还款" : t.type === "borrow" ? "借款" : t.status === "excluded" ? "已排除" : "已记"}</span></div>
     </button>`;
   }
 
@@ -5136,8 +5139,8 @@ body.privacy-hide .debt-payoff {
     const pending = t.status === "pending";
     const d = D.parseDate(t.date);
     const cats = t.type === "income" ? D.INCOME_CATS : D.EXPENSE_CATS;
-    const categoryHTML = (t.type === "transfer" || t.type === "debt" || t.type === "borrow") ? "" : `<div class="category-grid" style="margin-top:2px">${cats.map(k => { const cc = catOf(k); return `<button class="category-option ${t.category === k ? "active" : ""}" data-action="set-tx-cat" data-id="${t.id}" data-cat="${k}"><span class="cat-icon" style="--tint:${cc.tint};--tone:${cc.color}">${icon(cc.icon)}</span><span>${cc.label}</span></button>`; }).join("")}</div>`;
-    const transferActions = t.type === "transfer" ? `<div class="detail-actions" style="flex-wrap:wrap">
+    const categoryHTML = (t.type === "transfer" || t.type === "debt" || t.type === "borrow" || t.type === "neutral") ? "" : `<div class="category-grid" style="margin-top:2px">${cats.map(k => { const cc = catOf(k); return `<button class="category-option ${t.category === k ? "active" : ""}" data-action="set-tx-cat" data-id="${t.id}" data-cat="${k}"><span class="cat-icon" style="--tint:${cc.tint};--tone:${cc.color}">${icon(cc.icon)}</span><span>${cc.label}</span></button>`; }).join("")}</div>`;
+    const transferActions = (t.type === "transfer" || t.type === "neutral") ? `<div class="detail-actions" style="flex-wrap:wrap">
       <button class="btn btn-paper" data-action="transfer-as" data-id="${t.id}" data-as="expense">算作支出</button>
       <button class="btn btn-paper" data-action="transfer-as" data-id="${t.id}" data-as="income">算作收入</button>
       <button class="btn btn-primary" data-action="transfer-as" data-id="${t.id}" data-as="neutral" style="flex-basis:100%">只是转账，不计收支</button>
@@ -5168,6 +5171,7 @@ body.privacy-hide .debt-payoff {
         <div style="margin-top:12px">${imageHTML}</div>
         ${t.type === "debt" ? `<div class="import-notice" style="margin-top:10px">${icon("credit-card")}<span>这是还款记录：从本月可用中扣除，不计入餐饮/购物等消费统计。删除它会恢复欠款余额。</span></div>` : ""}
         ${t.type === "borrow" ? `<div class="import-notice" style="margin-top:10px">${icon("wallet")}<span>这是借款记录：只增加负债，不计入收入、不增加本月可用。删除它会同时删除对应欠款。</span></div>` : ""}
+        ${t.type === "neutral" ? `<div class="import-notice" style="margin-top:10px">${icon("minus")}<span>这是不计收支的中性记录：仍保留在账目里，但不进入收入、支出、预算和消费统计。需要时可以在下面改成支出或收入。</span></div>` : ""}
         ${t.reviewReason && pending ? `<div class="import-notice" style="margin-top:10px">${icon("sparkles")}<span>${esc(t.reviewReason)}。确认后会计入统计。</span></div>` : ""}
         ${transferActions}
         <div class="detail-actions" style="margin-top:13px">
@@ -5217,7 +5221,7 @@ body.privacy-hide .debt-payoff {
               <div class="review-q-suggest">
                 <span class="lbl">建议</span>
                 <span class="suggest-pill">${icon(t.type === "transfer" ? "transfer" : c.icon)} ${t.type === "transfer" ? "转账 · 不计收支" : c.label}<span class="confidence">${Math.round((t.confidence || .6) * 100)}%</span></span>
-                <div class="quick"><button class="edit" data-action="review-edit" data-id="${t.id}">改</button><button class="ok" data-action="review-confirm" data-id="${t.id}">确认</button></div>
+                <div class="quick">${t.type !== "transfer" && t.type !== "neutral" ? `<button class="neutral" data-action="review-neutral" data-id="${t.id}">不计</button>` : ""}<button class="edit" data-action="review-edit" data-id="${t.id}">改</button><button class="ok" data-action="review-confirm" data-id="${t.id}">确认</button></div>
               </div>
             </div>`;
           }).join("")}
@@ -5585,14 +5589,49 @@ body.privacy-hide .debt-payoff {
   }
 
   /* ---------------- 事件 ---------------- */
-  function go(route) {
+  function go(route, opts) {
+    opts = opts || {};
     closeSheet();
+    if (!["home", "ledger", "import", "calendar", "debt", "profile"].includes(route)) route = "home";
+    if (!opts.fromBack && route !== ui.route) {
+      if (route === "home") {
+        ui.navStack = [];
+      } else {
+        ui.navStack.push(ui.route);
+        if (ui.navStack.length > 30) ui.navStack.shift();
+      }
+    }
     ui.route = route;
     if (location.hash !== "#" + route) location.hash = route;
     // 不依赖 hashchange 一定触发：直接渲染一次，避免快速点击时偶发丢导航
     render();
     window.scrollTo({ top: 0, behavior: "instant" });
   }
+
+  function handleNativeBack() {
+    if (ui.sheetOpen) { closeSheet(); return; }
+    if (ui.navStack.length) {
+      const prev = ui.navStack.pop();
+      go(prev, { fromBack: true });
+      return;
+    }
+    if (ui.route !== "home") { go("home", { fromBack: true }); return; }
+    try {
+      const App = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+      if (App && App.exitApp) App.exitApp();
+    } catch (e) {}
+  }
+
+  let nativeBackReady = false;
+  function initNativeBack() {
+    if (nativeBackReady) return;
+    const App = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+    if (!App || !App.addListener) return;
+    nativeBackReady = true;
+    App.addListener("backButton", () => { handleNativeBack(); });
+  }
+  document.addEventListener("deviceready", initNativeBack);
+  window.addEventListener("load", initNativeBack);
 
   function onAction(action, el) {
     switch (action) {
@@ -5893,6 +5932,15 @@ body.privacy-hide .debt-payoff {
         }
         D.save(state); closeSheet(); toast("已删除"); render(); break;
       }
+      case "review-neutral": {
+        const t = txById(el.dataset.id); if (!t) break;
+        t.type = "neutral"; t.category = "neutral"; t.includeInBudget = false;
+        t.status = "confirmed"; t.confidence = 1;
+        D.save(state);
+        if (pendingList().length) openReviewSheet();
+        else { closeSheet(); toast("已设为不计收支"); render(); }
+        break;
+      }
       case "review-confirm": {
         const t = txById(el.dataset.id); if (!t) break;
         t.status = "confirmed"; D.save(state);
@@ -6152,8 +6200,13 @@ body.privacy-hide .debt-payoff {
   });
 
   window.addEventListener("hashchange", () => {
-    ui.route = (location.hash || "#home").replace("#", "");
-    if (!["home", "ledger", "import", "calendar", "debt", "profile"].includes(ui.route)) ui.route = "home";
+    const route = (location.hash || "#home").replace("#", "");
+    const next = ["home", "ledger", "import", "calendar", "debt", "profile"].includes(route) ? route : "home";
+    if (next !== ui.route) {
+      if (ui.navStack.length && ui.navStack[ui.navStack.length - 1] === next) ui.navStack.pop();
+      else ui.navStack = [];
+    }
+    ui.route = next;
     render();
     window.scrollTo({ top: 0 });
   });

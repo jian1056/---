@@ -61,7 +61,7 @@
   function srcOf(t) { return D.SOURCES[t.source] || D.SOURCES.manual; }
   function pendingList() { return state.transactions.filter(t => t.status === "pending" && !t.exclude).sort((a, b) => D.parseDate(b.date) - D.parseDate(a.date)); }
   function txById(id) { return state.transactions.find(t => t.id === id); }
-  function typeLabel(t) { return t.type === "income" ? "收入" : t.type === "transfer" ? "转账" : t.type === "debt" ? "还款" : t.type === "borrow" ? "借款" : "支出"; }
+  function typeLabel(t) { return t.type === "income" ? "收入" : t.type === "transfer" ? "转账" : t.type === "debt" ? "还款" : t.type === "borrow" ? "借款" : t.type === "neutral" ? "不计收支" : "支出"; }
   function signedAmount(t) { return (t.type === "expense" || t.type === "debt" ? "-" : t.type === "income" || t.type === "borrow" ? "+" : "") + "¥" + D.fmtMoney(t.amount); }
   function sourceClass(t) { return t.source === "auto" ? "auto" : t.source; }
   function localInputValue(d) {
@@ -645,7 +645,7 @@
         <div class="tx-title">${esc(t.merchant)} ${pending ? '<span class="tag pending">待确认</span>' : ""}${t.auto ? '<span class="tag auto">补记</span>' : ""}</div>
         <div class="tx-meta"><span class="src ${sourceClass(t)}">${esc(srcOf(t).label)}</span><span class="sep"></span><span>${esc(c.label)}</span><span class="sep"></span><span>${D.timeHM(d)}</span>${(t.imageIds || []).length ? `<span class="image-count">${icon("camera")} ${t.imageIds.length}</span>` : ""}</div>
       </div>
-      <div class="tx-amount"><b class="${amountCls}">${signedAmount(t)}</b><span>${t.type === "transfer" ? "不计收支" : t.type === "debt" ? "还款" : t.type === "borrow" ? "借款" : t.status === "excluded" ? "已排除" : "已记"}</span></div>
+      <div class="tx-amount"><b class="${amountCls}">${signedAmount(t)}</b><span>${t.type === "transfer" || t.type === "neutral" ? "不计收支" : t.type === "debt" ? "还款" : t.type === "borrow" ? "借款" : t.status === "excluded" ? "已排除" : "已记"}</span></div>
     </button>`;
   }
 
@@ -1857,8 +1857,8 @@
     const pending = t.status === "pending";
     const d = D.parseDate(t.date);
     const cats = t.type === "income" ? D.INCOME_CATS : D.EXPENSE_CATS;
-    const categoryHTML = (t.type === "transfer" || t.type === "debt" || t.type === "borrow") ? "" : `<div class="category-grid" style="margin-top:2px">${cats.map(k => { const cc = catOf(k); return `<button class="category-option ${t.category === k ? "active" : ""}" data-action="set-tx-cat" data-id="${t.id}" data-cat="${k}"><span class="cat-icon" style="--tint:${cc.tint};--tone:${cc.color}">${icon(cc.icon)}</span><span>${cc.label}</span></button>`; }).join("")}</div>`;
-    const transferActions = t.type === "transfer" ? `<div class="detail-actions" style="flex-wrap:wrap">
+    const categoryHTML = (t.type === "transfer" || t.type === "debt" || t.type === "borrow" || t.type === "neutral") ? "" : `<div class="category-grid" style="margin-top:2px">${cats.map(k => { const cc = catOf(k); return `<button class="category-option ${t.category === k ? "active" : ""}" data-action="set-tx-cat" data-id="${t.id}" data-cat="${k}"><span class="cat-icon" style="--tint:${cc.tint};--tone:${cc.color}">${icon(cc.icon)}</span><span>${cc.label}</span></button>`; }).join("")}</div>`;
+    const transferActions = (t.type === "transfer" || t.type === "neutral") ? `<div class="detail-actions" style="flex-wrap:wrap">
       <button class="btn btn-paper" data-action="transfer-as" data-id="${t.id}" data-as="expense">算作支出</button>
       <button class="btn btn-paper" data-action="transfer-as" data-id="${t.id}" data-as="income">算作收入</button>
       <button class="btn btn-primary" data-action="transfer-as" data-id="${t.id}" data-as="neutral" style="flex-basis:100%">只是转账，不计收支</button>
@@ -1889,6 +1889,7 @@
         <div style="margin-top:12px">${imageHTML}</div>
         ${t.type === "debt" ? `<div class="import-notice" style="margin-top:10px">${icon("credit-card")}<span>这是还款记录：从本月可用中扣除，不计入餐饮/购物等消费统计。删除它会恢复欠款余额。</span></div>` : ""}
         ${t.type === "borrow" ? `<div class="import-notice" style="margin-top:10px">${icon("wallet")}<span>这是借款记录：只增加负债，不计入收入、不增加本月可用。删除它会同时删除对应欠款。</span></div>` : ""}
+        ${t.type === "neutral" ? `<div class="import-notice" style="margin-top:10px">${icon("minus")}<span>这是不计收支的中性记录：仍保留在账目里，但不进入收入、支出、预算和消费统计。需要时可以在下面改成支出或收入。</span></div>` : ""}
         ${t.reviewReason && pending ? `<div class="import-notice" style="margin-top:10px">${icon("sparkles")}<span>${esc(t.reviewReason)}。确认后会计入统计。</span></div>` : ""}
         ${transferActions}
         <div class="detail-actions" style="margin-top:13px">
@@ -1938,7 +1939,7 @@
               <div class="review-q-suggest">
                 <span class="lbl">建议</span>
                 <span class="suggest-pill">${icon(t.type === "transfer" ? "transfer" : c.icon)} ${t.type === "transfer" ? "转账 · 不计收支" : c.label}<span class="confidence">${Math.round((t.confidence || .6) * 100)}%</span></span>
-                <div class="quick"><button class="edit" data-action="review-edit" data-id="${t.id}">改</button><button class="ok" data-action="review-confirm" data-id="${t.id}">确认</button></div>
+                <div class="quick">${t.type !== "transfer" && t.type !== "neutral" ? `<button class="neutral" data-action="review-neutral" data-id="${t.id}">不计</button>` : ""}<button class="edit" data-action="review-edit" data-id="${t.id}">改</button><button class="ok" data-action="review-confirm" data-id="${t.id}">确认</button></div>
               </div>
             </div>`;
           }).join("")}
@@ -2648,6 +2649,15 @@
           });
         }
         D.save(state); closeSheet(); toast("已删除"); render(); break;
+      }
+      case "review-neutral": {
+        const t = txById(el.dataset.id); if (!t) break;
+        t.type = "neutral"; t.category = "neutral"; t.includeInBudget = false;
+        t.status = "confirmed"; t.confidence = 1;
+        D.save(state);
+        if (pendingList().length) openReviewSheet();
+        else { closeSheet(); toast("已设为不计收支"); render(); }
+        break;
       }
       case "review-confirm": {
         const t = txById(el.dataset.id); if (!t) break;
