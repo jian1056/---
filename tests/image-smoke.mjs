@@ -1,6 +1,6 @@
 /* 图片凭证冒烟测试：需要 8123 服务 + 9226 CDP */
 const list = await (await fetch("http://127.0.0.1:9226/json/list")).json();
-const target = list.find(t => t.type === "page" && t.url.includes("127.0.0.1"));
+const target = list.find(t => t.type === "page" && !t.url.startsWith("edge://") && !t.url.startsWith("chrome-extension://"));
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((r, j) => { ws.addEventListener("open", r); ws.addEventListener("error", j); });
 let id = 0; const pending = new Map();
