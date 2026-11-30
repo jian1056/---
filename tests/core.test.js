@@ -169,7 +169,26 @@ ok(habit.nudge.body.includes("人均控制在"), "提醒包含可执行的人均
 ok(!JSON.stringify(calendarState.transactions).includes("黄天宇"), "示范不含个人转账对象");
 ok(!JSON.stringify(calendarState.transactions).includes("共青"), "示范不含个人商户信息");
 
-console.log("\n[11] CSV 导出");
+console.log("\n[11] 债务还款计划");
+const debtState = D.seedCalendarDemo();
+const debtPlan = D.debtSummary(debtState, new Date(2026, 10, 30, 13, 0));
+eq(debtPlan.totalBalance, 12480, "欠款总余额");
+eq(debtPlan.minTotal, 2100, "最低还款合计");
+ok(debtPlan.gap > 0, "本月存在还款缺口");
+ok(debtPlan.protectedLabels.includes("基本社交"), "基本社交被标记为保护分类");
+ok(debtPlan.flex.every(f => f.key !== "food" && f.key !== "transport" && f.key !== "health"), "保护分类不进入可优化列表");
+ok(!debtPlan.feasible || debtPlan.payoff, "有缺口时不会伪造可还清计划");
+const debtStats = D.computeStats(Object.assign({}, D.defaultState(), {
+  profile: Object.assign(D.defaultState().profile, { monthlyBudget: 1000, fixedExpenses: [], monthStartDay: 1 }),
+  debts: [], transactions: [
+    { id: "d1", type: "debt", amount: 200, date: "2026-11-02T12:00:00", category: "debt", status: "confirmed", source: "manual" }
+  ]
+}), new Date(2026, 10, 15, 12, 0));
+near(debtStats.debtPaid, 200, "还款金额单独统计");
+near(debtStats.available, 800, "还款从可用额度扣除");
+near(debtStats.spent, 0, "还款不进入消费统计");
+
+console.log("\n[12] CSV 导出");
 const csv = D.exportCSV(demo);
 ok(csv.startsWith("\uFEFF"), "带 BOM，Excel 中文不乱码");
 ok(csv.includes("食堂"), "包含账目");

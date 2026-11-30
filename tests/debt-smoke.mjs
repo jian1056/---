@@ -1,0 +1,50 @@
+/* 欠款与还款记录冒烟测试：需要 8123 服务 + 9226 CDP */
+const list = await (await fetch("http://127.0.0.1:9226/json/list")).json();
+const target = list.find(t => t.type === "page" && t.url.includes("127.0.0.1"));
+const ws = new WebSocket(target.webSocketDebuggerUrl);
+await new Promise((r, j) => { ws.addEventListener("open", r); ws.addEventListener("error", j); });
+let id = 0; const pending = new Map();
+ws.addEventListener("message", e => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } });
+const send = (method, params = {}) => new Promise((res, rej) => { const i = ++id; pending.set(i, m => m.error ? rej(new Error(m.error.message)) : res(m.result)); ws.send(JSON.stringify({ id: i, method, params })); });
+const evalJs = async expression => { const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.text); return r.result.value; };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const click = async sel => { const ok = await evalJs(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return false;e.click();return true})()`); if (!ok) throw new Error("no " + sel); await wait(450); };
+const setVal = async (sel, v) => { const ok = await evalJs(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return false;e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('input',{bubbles:true}));return true})()`); if (!ok) throw new Error("no input " + sel); };
+let pass = 0, fail = 0;
+const ok = (c, n, d) => { if (c) { pass++; console.log("  ok  " + n); } else { fail++; console.log("  FAIL " + n + (d ? " — " + d : "")); } };
+await send("Page.enable"); await send("Runtime.enable"); await send("Network.enable"); await send("Network.setCacheDisabled", { cacheDisabled: true });
+await send("Page.navigate", { url: "http://127.0.0.1:8123/?demo=calendar&qa=1&t=" + Date.now() + "#debt" });
+await wait(1200);
+ok(await evalJs("document.body.innerText.includes('债务红灯')"), "打开债务红灯页");
+ok(await evalJs("document.body.innerText.includes('基本社交')"), "保护分类标注");
+ok(await evalJs("document.body.innerText.includes('¥12,480')"), "总欠款显示");
+
+await click('[data-action="open-debt-payment"]');
+ok(await evalJs("document.querySelector('#pay-amount') !== null"), "打开还款弹层");
+await setVal("#pay-amount", "100");
+await setVal("#pay-note", "测试还款");
+await click('[data-action="save-debt-payment"]');
+await wait(600);
+const saved = await evalJs("JSON.parse(localStorage.getItem('qz_state_v1')||'{}')");
+const debt = saved.debts.find(d => d.id === "debt_demo_1");
+const payment = saved.transactions.find(t => t.type === "debt" && t.debtId === "debt_demo_1");
+ok(!!payment, "生成还款记录");
+ok(payment && payment.amount === 100, "还款金额正确");
+ok(debt && debt.balance === 6700, "欠款余额减少", debt && String(debt.balance));
+ok(debt && debt.paid === 1300, "已还金额自动累计", debt && String(debt.paid));
+ok(await evalJs("document.body.innerText.includes('还款')"), "账目页显示还款");
+
+await click('[data-action="navigate"][data-route="ledger"]');
+const clickedPayment = await evalJs("(()=>{const r=Array.from(document.querySelectorAll('.tx-row')).find(x=>x.innerText.includes('还款 · 平台借款'));if(!r)return false;r.click();return true})()");
+ok(clickedPayment, "在账目中找到还款记录");
+await click('[data-action="delete-tx"]');
+await click('[data-action="delete-tx-confirm"]');
+await wait(600);
+const afterDelete = await evalJs("JSON.parse(localStorage.getItem('qz_state_v1')||'{}')");
+const restored = afterDelete.debts.find(d => d.id === "debt_demo_1");
+ok(!afterDelete.transactions.some(t => t.type === "debt" && t.debtId === "debt_demo_1"), "删除还款记录");
+ok(restored && restored.balance === 6800 && restored.paid === 1200, "删除后恢复余额与已还金额", restored && `${restored.balance}/${restored.paid}`);
+
+console.log(`\n通过 ${pass}，失败 ${fail}`);
+if (fail) process.exit(1);
+ws.close();

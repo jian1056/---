@@ -14,6 +14,7 @@ index = (ROOT / "index.html").read_text(encoding="utf-8")
 css = (ROOT / "assets/styles.css").read_text(encoding="utf-8")
 scripts = [
     (ROOT / "assets/icons.js").read_text(encoding="utf-8"),
+    (ROOT / "assets/media.js").read_text(encoding="utf-8"),
     (ROOT / "assets/parser.js").read_text(encoding="utf-8"),
     (ROOT / "assets/data.js").read_text(encoding="utf-8"),
     (ROOT / "assets/app.js").read_text(encoding="utf-8"),
@@ -35,10 +36,10 @@ index = index.replace(
     "<style>\n" + css + "\n</style>"
 )
 
-for path in ["assets/icons.js", "assets/parser.js", "assets/data.js", "assets/app.js"]:
+for path in ["assets/icons.js", "assets/media.js", "assets/parser.js", "assets/data.js", "assets/app.js"]:
     index = index.replace(
         f'<script src="{path}"></script>',
-        "<script>\n" + scripts[["assets/icons.js", "assets/parser.js", "assets/data.js", "assets/app.js"].index(path)]
+        "<script>\n" + scripts[["assets/icons.js", "assets/media.js", "assets/parser.js", "assets/data.js", "assets/app.js"].index(path)]
         .replace("</script", "<\\/script") + "\n</script>"
     )
 

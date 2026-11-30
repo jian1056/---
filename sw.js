@@ -1,12 +1,13 @@
 /* 轻账 · Service Worker
    离线缓存 + 通知点击聚焦。账目数据不经过这里。
 */
-const VERSION = "qz-v1.0.0";
+const VERSION = "qz-v1.2.0";
 const SHELL = [
   "./",
   "./index.html",
   "./assets/styles.css",
   "./assets/icons.js",
+  "./assets/media.js",
   "./assets/parser.js",
   "./assets/data.js",
   "./assets/app.js",

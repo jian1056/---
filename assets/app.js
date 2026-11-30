@@ -43,7 +43,7 @@
     lastScroll: 0,
     searchQuery: ""
   };
-  if (!["home", "ledger", "import", "calendar", "profile"].includes(ui.route)) ui.route = "home";
+  if (!["home", "ledger", "import", "calendar", "debt", "profile"].includes(ui.route)) ui.route = "home";
   if (params.get("action") === "import") ui.route = "import";
   if (!state.hasOnboarded) ui.ob = { step: 0, draft: draftFromProfile(state.profile) };
   if (ui.ob && params.get("obstep") != null) ui.ob.step = Math.max(0, Math.min(2, Number(params.get("obstep")) || 0));
@@ -60,8 +60,8 @@
   function srcOf(t) { return D.SOURCES[t.source] || D.SOURCES.manual; }
   function pendingList() { return state.transactions.filter(t => t.status === "pending" && !t.exclude).sort((a, b) => D.parseDate(b.date) - D.parseDate(a.date)); }
   function txById(id) { return state.transactions.find(t => t.id === id); }
-  function typeLabel(t) { return t.type === "income" ? "收入" : t.type === "transfer" ? "转账" : "支出"; }
-  function signedAmount(t) { return (t.type === "expense" ? "-" : t.type === "income" ? "+" : "") + "¥" + D.fmtMoney(t.amount); }
+  function typeLabel(t) { return t.type === "income" ? "收入" : t.type === "transfer" ? "转账" : t.type === "debt" ? "还款" : "支出"; }
+  function signedAmount(t) { return (t.type === "expense" || t.type === "debt" ? "-" : t.type === "income" ? "+" : "") + "¥" + D.fmtMoney(t.amount); }
   function sourceClass(t) { return t.source === "auto" ? "auto" : t.source; }
   function localInputValue(d) {
     const x = d || new Date();
@@ -342,18 +342,20 @@
     $("#onboard-root").innerHTML = "";
     document.body.style.overflow = ui.sheetOpen ? "hidden" : "";
     applyPrivacyMode();
-    if (!["home", "ledger", "import", "calendar", "profile"].includes(ui.route)) ui.route = "home";
+    if (!["home", "ledger", "import", "calendar", "debt", "profile"].includes(ui.route)) ui.route = "home";
 
     let html = "";
     if (ui.route === "home") html = homeHTML();
     else if (ui.route === "ledger") html = ledgerHTML();
     else if (ui.route === "import") html = importHTML();
     else if (ui.route === "calendar") html = calendarHTML();
+    else if (ui.route === "debt") html = debtHTML();
     else html = profileHTML();
     $("#screen").innerHTML = html;
     renderTabbar();
     if (ui.route === "import") bindDropzone();
-    document.title = "轻账 · " + ({ home: "首页", ledger: "账目", import: "导入账单", calendar: "日历", profile: "我的" }[ui.route] || "记账");
+    if (ui.route === "debt") QZ.media.hydrate($("#screen")).catch(() => {});
+    document.title = "轻账 · " + ({ home: "首页", ledger: "账目", import: "导入账单", calendar: "日历", debt: "欠款计划", profile: "我的" }[ui.route] || "记账");
   }
 
   function applyPrivacyMode() {
@@ -418,6 +420,17 @@
       <div class="context-title">${esc(h.nudge.title)}</div>
       <div class="context-body">${esc(h.nudge.body)}</div>
       <div class="context-foot"><span>${h.nudge.reasons.map(x => esc(x)).join(" · ")}</span><b>看日历 ${icon("chevron-right")}</b></div>
+    </button>`;
+  }
+
+  function debtBriefHTML() {
+    const p = D.debtSummary(state);
+    if (!p.debts.length) return "";
+    const gap = p.gap > 0 ? `本月缺口 ¥${D.fmtMoney(p.gap)}` : `本月可多还 ¥${D.fmtMoney(Math.max(0, p.capacity - p.minTotal))}`;
+    return `<button class="debt-brief" data-action="navigate" data-route="debt">
+      <span class="debt-brief-mark">${icon("alert")}</span>
+      <span class="debt-brief-main"><b>债务红灯 · 总欠款 ¥${D.fmtMoney(p.totalBalance)}</b><span>${gap} · 先还债，再谈享受</span></span>
+      <span class="debt-brief-go">看计划 ${icon("chevron-right")}</span>
     </button>`;
   }
 
@@ -533,6 +546,7 @@
       </div>
 
       ${contextBriefHTML()}
+      ${debtBriefHTML()}
       ${reminderCard}
       ${pendingCard}
 
@@ -588,14 +602,14 @@
     const c = catOf(t.category);
     const d = D.parseDate(t.date);
     const pending = t.status === "pending";
-    const amountCls = t.type === "expense" ? "expense" : t.type === "income" ? "income" : "transfer";
+    const amountCls = t.type === "expense" || t.type === "debt" ? "expense" : t.type === "income" ? "income" : "transfer";
     return `<button class="tx-row ${pending ? "pending" : ""}" data-action="open-tx" data-id="${t.id}">
       ${catIcon(t.category)}
       <div class="tx-main">
         <div class="tx-title">${esc(t.merchant)} ${pending ? '<span class="tag pending">待确认</span>' : ""}${t.auto ? '<span class="tag auto">补记</span>' : ""}</div>
-        <div class="tx-meta"><span class="src ${sourceClass(t)}">${esc(srcOf(t).label)}</span><span class="sep"></span><span>${esc(c.label)}</span><span class="sep"></span><span>${D.timeHM(d)}</span></div>
+        <div class="tx-meta"><span class="src ${sourceClass(t)}">${esc(srcOf(t).label)}</span><span class="sep"></span><span>${esc(c.label)}</span><span class="sep"></span><span>${D.timeHM(d)}</span>${(t.imageIds || []).length ? `<span class="image-count">${icon("camera")} ${t.imageIds.length}</span>` : ""}</div>
       </div>
-      <div class="tx-amount"><b class="${amountCls}">${signedAmount(t)}</b><span>${t.type === "transfer" ? "不计收支" : t.status === "excluded" ? "已排除" : "已记"}</span></div>
+      <div class="tx-amount"><b class="${amountCls}">${signedAmount(t)}</b><span>${t.type === "transfer" ? "不计收支" : t.type === "debt" ? "还款" : t.status === "excluded" ? "已排除" : "已记"}</span></div>
     </button>`;
   }
 
@@ -634,12 +648,14 @@
       const spend = D.roundMoney(tx.reduce((s, t) => s + t.amount, 0));
       const events = inMonth ? D.eventsForDate(state, date) : [];
       const courses = inMonth ? coursesOn(date) : [];
+      const dues = inMonth ? D.debtsDueOn(state, date) : [];
+      const imageCount = tx.reduce((s, t) => s + ((t.imageIds || []).length), 0);
       const isToday = key === D.dateKey(new Date());
       const selected = key === ui.calSelected;
       cells.push(`<button class="cal-day ${inMonth ? "" : "outside"} ${isToday ? "today" : ""} ${selected ? "selected" : ""} ${events.some(e => e.type === "social") ? "social" : ""} ${events.some(e => e.type === "exam") ? "exam" : ""}" ${inMonth ? `data-action="calendar-day" data-date="${key}"` : "disabled"}>
         <span class="cal-num">${inMonth ? dayNum : ""}</span>
         ${inMonth && spend > 0 ? `<span class="cal-spend">¥${D.fmtSmart(spend)}</span>` : ""}
-        <span class="cal-dots">${courses.length ? `<i class="cd-class" title="${courses.length} 节课"></i>` : ""}${events.slice(0, 3).map(e => `<i class="cd-event ${e.type}"></i>`).join("")}</span>
+        <span class="cal-dots">${courses.length ? `<i class="cd-class" title="${courses.length} 节课"></i>` : ""}${imageCount ? `<i class="cd-photo" title="${imageCount} 张凭证"></i>` : ""}${dues.length ? `<i class="cd-debt" title="还款日"></i>` : ""}${events.slice(0, 3).map(e => `<i class="cd-event ${e.type}"></i>`).join("")}</span>
       </button>`);
     }
     const social = h.socialCount;
@@ -721,14 +737,19 @@
     const tx = state.transactions.filter(t => t.type !== "excluded" && D.dateKey(D.parseDate(t.date)) === dateKeyStr).sort((a, b) => D.parseDate(b.date) - D.parseDate(a.date));
     const events = D.eventsForDate(state, date);
     const courses = coursesOn(date);
+    const dues = D.debtsDueOn(state, date);
     const spent = D.roundMoney(tx.filter(t => t.type === "expense" && t.status === "confirmed").reduce((s, t) => s + t.amount, 0));
+    const imageIds = Array.from(new Set(tx.flatMap(t => t.imageIds || [])));
     openSheet({
       title: `${date.getMonth() + 1}月${date.getDate()}日 · ${D.weekdayCN(date)}`,
-      sub: `支出 ¥${D.fmtMoney(spent)} · ${courses.length} 节课 · ${events.length} 个日程`,
+      sub: `支出 ¥${D.fmtMoney(spent)} · ${courses.length} 节课 · ${events.length} 个日程${imageIds.length ? " · " + imageIds.length + " 张凭证" : ""}${dues.length ? " · " + dues.length + " 笔还款" : ""}`,
       body: `<div class="day-courses">${courses.length ? courses.map(c => `<span class="course-chip" style="--tone:${c.color || "#8fb7ff"}">${esc(c.name)} <small>${esc(c.start)}–${esc(c.end)}</small></span>`).join("") : `<span class="tiny muted">今天没有课</span>`}</div>
+        ${dues.length ? `<div class="debt-due-list">${dues.map(d => `<button class="debt-due-row" data-action="navigate" data-route="debt"><span class="debt-due-dot"></span><div><b>${esc(d.creditor)} 还款日</b><span>最低 ¥${D.fmtMoney(d.minPayment)} · 余额 ¥${D.fmtMoney(d.balance)}</span></div>${icon("chevron-right")}</button>`).join("")}</div>` : ""}
+        ${imageIds.length ? `<div class="day-gallery">${imageIds.map(id => `<button class="image-thumb" data-action="view-image" data-id="${esc(id)}" aria-label="查看凭证"><img data-asset-id="${esc(id)}" alt="凭证"></button>`).join("")}</div>` : ""}
         ${events.length ? `<div class="event-list" style="margin-top:12px">${events.map(e => `<div class="event-row static"><span class="event-ico ${e.type}">${icon(eventIcon(e.type))}</span><div class="event-main"><b>${esc(e.title)}</b><span>${eventLabel(e.type)}${e.note ? " · " + esc(e.note) : ""}</span></div><button class="ic-btn sm plain" data-action="delete-event" data-id="${e.id}" aria-label="删除日程">${icon("x")}</button></div>`).join("")}</div>` : ""}
         <div class="detail-actions" style="margin-top:12px"><button class="btn btn-paper" data-action="open-event" data-date="${dateKeyStr}">${icon("plus")} 添加日程</button><button class="btn btn-primary" data-action="open-add" data-date="${dateKeyStr}">${icon("plus")} 记一笔</button></div>
-        <div style="margin-top:14px">${tx.length ? `<div class="tx-list">${tx.map(txRowHTML).join("")}</div>` : `<div class="empty" style="padding:22px"><b>这天没有账目</b><p>没有消费也是完整的一天。</p></div>`}</div>`
+        <div style="margin-top:14px">${tx.length ? `<div class="tx-list">${tx.map(txRowHTML).join("")}</div>` : `<div class="empty" style="padding:22px"><b>这天没有账目</b><p>没有消费也是完整的一天。</p></div>`}</div>`,
+      onMount: () => { QZ.media.hydrate($(".day-gallery")).catch(() => {}); }
     });
   }
 
@@ -861,6 +882,127 @@
       } catch (e) { toast("课表导入失败，请换一个文件", "error"); }
     };
     reader.readAsText(file);
+  }
+
+  /* ---------------- 欠款与还款计划 ---------------- */
+  function debtHTML() {
+    const p = D.debtSummary(state);
+    const s = p.stats;
+    const strategyLabel = p.strategy === "snowball" ? "雪球法" : "雪崩法";
+    const head = `<div class="debt-head">
+      <button class="ic-btn plain debt-back" data-action="navigate" data-route="profile" aria-label="返回">${icon("arrow-left")}</button>
+      <div class="grow"><div class="debt-eyebrow">债务红灯 · 风险前置</div><h1>欠款计划</h1></div>
+      <button class="ic-btn debt-add" data-action="open-debt" aria-label="添加欠款">${icon("plus")}</button>
+    </div>`;
+    if (!p.debts.length) {
+      return `<div class="debt-page">${head}
+        <div class="debt-empty">
+          <div class="debt-empty-mark">${icon("shield-check")}</div>
+          <b>没有记录欠款</b>
+          <p>如果有需要还的钱，把它放进来，才能算清楚每月能还多少、哪里可以省。</p>
+          <button class="btn btn-primary" data-action="open-debt">${icon("plus")} 添加一笔欠款</button>
+        </div>
+        <div class="debt-warning-note">${icon("alert")}<span>不要为了面子借钱，也不要用新债填旧债。如果已经逾期，优先联系债权人协商。</span></div>
+      </div>`;
+    }
+    const gapText = p.gap > 0 ? `-¥${D.fmtMoney(p.gap)}` : `+¥${D.fmtMoney(Math.max(0, p.capacity - p.minTotal))}`;
+    return `<div class="debt-page">
+      ${head}
+      <section class="debt-hero">
+        <div class="debt-hero-top"><span class="debt-redbadge">${icon("alert")} 债务红灯</span><span class="debt-risk">风险优先</span></div>
+        <div class="debt-total-label">总欠款</div>
+        <div class="debt-total">¥${D.fmtMoney(p.totalBalance)}</div>
+        <div class="debt-sub">已还 ¥${D.fmtMoney(p.totalPaid)} / 本金 ¥${D.fmtMoney(p.totalPrincipal)}</div>
+        <div class="debt-progress"><i style="width:${p.progress}%"></i></div>
+        <div class="debt-warning-slogan">借来的钱，<br><em>不是你的钱。</em></div>
+        <div class="debt-slogan-sub">先还债，再谈享受。</div>
+        <div class="debt-gap-row">
+          <div><span>本月${p.gap > 0 ? "缺口" : "可多还"}</span><b class="${p.gap > 0 ? "bad" : "good"}">${gapText}</b></div>
+          <div><span>最低还款</span><b>¥${D.fmtMoney(p.minTotal)}</b></div>
+          <div><span>可还款</span><b>¥${D.fmtMoney(p.capacity)}</b></div>
+        </div>
+      </section>
+
+      <section class="debt-panel">
+        <div class="debt-panel-head"><div><span class="debt-mini">保护预算</span><b>这些不会被自动削减</b></div><span class="debt-protect-badge">${icon("shield-check")} 已保护</span></div>
+        <div class="debt-chips">${p.protectedLabels.map(x => `<span>${icon("lock")} ${esc(x)}</span>`).join("")}</div>
+        <p class="debt-note">餐饮、交通、医疗、基本社交是底线。系统只从购物、娱乐、其他里寻找可优化空间。</p>
+      </section>
+
+      <section class="debt-panel debt-plan-panel">
+        <div class="debt-panel-head"><div><span class="debt-mini">本月行动</span><b>${p.gap > 0 ? "先补上缺口，再谈还款" : "有余力，可以加速还债"}</b></div><span class="debt-strategy">${strategyLabel}</span></div>
+        ${p.gap > 0 ? `
+          <div class="debt-gap-banner">${icon("alert")} 还差 <b>¥${D.fmtMoney(p.gap)}</b> 才能覆盖最低还款</div>
+          ${p.flex.length ? `<div class="debt-actions">${p.flex.map(f => `<div class="debt-action-row"><span>${esc(f.label)}</span><span class="da-arrow">¥${D.fmtMoney(f.amount)} → ¥${D.fmtMoney(f.target)}</span><b>-¥${D.fmtMoney(f.cut)}</b></div>`).join("")}</div>` : `<p class="debt-note">近 30 天没有足够的弹性消费可压缩。需要考虑增加收入，或联系债权人协商延期。</p>`}
+          ${p.unresolved > 0 ? `<div class="debt-unresolved">即使把弹性支出压到建议值，仍有 <b>¥${D.fmtMoney(p.unresolved)}</b> 缺口。</div>` : `<div class="debt-ok">按建议调整后，本月可以覆盖最低还款。</div>`}
+        ` : `<div class="debt-surplus">${icon("trending-up")} 本月可多还 <b>¥${D.fmtMoney(Math.max(0, p.capacity - p.minTotal))}</b>，可以加速还清。</div>`}
+        <div class="debt-protected-line">${icon("lock")} 餐饮 / 交通 / 医疗 / 基本社交：不参与削减</div>
+      </section>
+
+      <section class="debt-panel">
+        <div class="debt-panel-head"><div><span class="debt-mini">债务优先级</span><b>${p.strategy === "snowball" ? "先还小额，获得进展" : "先还高息，减少利息"}</b></div><button class="debt-link" data-action="debt-strategy" data-strategy="${p.strategy === "snowball" ? "avalanche" : "snowball"}">切换 ${p.strategy === "snowball" ? "雪崩法" : "雪球法"}</button></div>
+        <div class="debt-list">
+          ${p.dueList.map((d, i) => `<button class="debt-row ${i === 0 ? "first" : ""}" data-action="edit-debt" data-id="${d.id}">
+            <span class="debt-order">${i + 1}</span>
+            <div class="debt-row-main"><b>${esc(d.creditor)}</b><span>余额 ¥${D.fmtMoney(d.balance)} · 年化 ${Number(d.apr) || 0}% · ${d.dueDay} 日还款</span></div>
+            <div class="debt-row-right"><b>最低 ¥${D.fmtMoney(d.minPayment)}</b><span>${i === 0 ? "优先" : ""}</span></div>
+          </button>`).join("")}
+        </div>
+        ${p.payoff ? `<div class="debt-payoff">${icon("calendar")} 按当前计划，预计 <b>${p.payoff.months} 个月</b>还清${p.payoff.totalInterest > 0 ? `，利息约 ¥${D.fmtMoney(p.payoff.totalInterest)}` : ""}。</div>` : `<div class="debt-payoff bad">${icon("alert")} 当前还款能力不足，先处理本月缺口。</div>`}
+      </section>
+
+      <section class="debt-danger">
+        <div class="debt-danger-title">${icon("alert")} 不要把明天的钱，花在今天。</div>
+        <p>不要用新债填旧债。逾期不是小事，面子也不是。</p>
+        <div class="debt-danger-actions"><button class="btn btn-danger" data-action="open-debt-payment">${icon("check")} 记一笔还款</button><button class="btn btn-paper" data-action="open-debt">${icon("plus")} 添加欠款</button></div>
+      </section>
+
+      <div class="debt-footer">债务数据只在本机 · 不提供借贷服务 · 如遇高息或逾期，请联系债权人或寻求专业帮助</div>
+    </div>`;
+  }
+
+  function openDebtSheet(id) {
+    const d = id ? (state.debts || []).find(x => x.id === id) : null;
+    openSheet({
+      title: d ? "编辑欠款" : "添加欠款",
+      sub: "只记录，不提供借贷",
+      body: `<div class="form debt-form">
+        <div class="field"><label>债权人</label><input class="input" id="debt-creditor" maxlength="30" placeholder="例如：平台借款、信用卡、朋友" value="${esc(d ? d.creditor : "")}"></div>
+        <div class="input-row">
+          <div class="field"><label>欠款本金</label><div class="input-affix"><span class="prefix">¥</span><input class="input" id="debt-principal" inputmode="decimal" value="${d ? d.principal : ""}" placeholder="0"></div></div>
+          <div class="field"><label>当前余额</label><div class="input-affix"><span class="prefix">¥</span><input class="input" id="debt-balance" inputmode="decimal" value="${d ? d.balance : ""}" placeholder="0"></div></div>
+        </div>
+        <div class="input-row">
+          <div class="field"><label>年利率 <span class="hint">可选</span></label><div class="input-affix"><input class="input has-suffix" id="debt-apr" inputmode="decimal" value="${d ? d.apr : ""}" placeholder="0"><span class="suffix">%</span></div></div>
+          <div class="field"><label>每月最低还款</label><div class="input-affix"><span class="prefix">¥</span><input class="input" id="debt-min" inputmode="decimal" value="${d ? d.minPayment : ""}" placeholder="0"></div></div>
+        </div>
+        <div class="input-row">
+          <div class="field"><label>还款日</label><input class="input" id="debt-day" inputmode="numeric" value="${d ? d.dueDay : 5}" placeholder="1–28"></div>
+          <div class="field"><label>已还金额</label><div class="input-affix"><span class="prefix">¥</span><input class="input" id="debt-paid" inputmode="decimal" value="${d ? d.paid : ""}" placeholder="0"></div></div>
+        </div>
+        <div class="import-notice">${icon("alert")}<span>不要为了面子借钱。高息债务优先处理；如果已经逾期，先和债权人沟通。</span></div>
+      </div>`,
+      foot: `${d ? `<button class="btn btn-danger" data-action="delete-debt" data-id="${d.id}">删除</button>` : ""}<button class="btn btn-paper" data-action="close-sheet">取消</button><button class="btn btn-primary" data-action="save-debt" data-id="${d ? d.id : ""}">保存</button>`
+    });
+  }
+
+  function openDebtPaymentSheet(debtId) {
+    const list = (state.debts || []).filter(d => Number(d.balance) > 0);
+    if (!list.length) { toast("还没有需要还款的欠款", "error"); return; }
+    const selected = debtId || list[0].id;
+    openSheet({
+      title: "记一笔还款",
+      sub: "会减少欠款余额，不计入消费分类",
+      body: `<div class="form">
+        <div class="field"><label>还哪笔欠款</label><select class="select" id="pay-debt">${list.map(d => `<option value="${d.id}" ${d.id === selected ? "selected" : ""}>${esc(d.creditor)} · 余额 ¥${D.fmtMoney(d.balance)}</option>`).join("")}</select></div>
+        <div class="money-input-wrap"><span class="cny">¥</span><input id="pay-amount" inputmode="decimal" placeholder="0.00"></div>
+        <div class="quick-amounts">${[100, 200, 500, 1000].map(v => `<button data-action="pay-quick" data-amount="${v}">¥${v}</button>`).join("")}</div>
+        <div class="input-row"><div class="field"><label>日期</label><input class="input" id="pay-date" type="datetime-local" value="${localInputValue(new Date())}" style="font-size:12px"></div><div class="field"><label>来源</label><select class="select" id="pay-source">${Object.values(D.SOURCES).filter(s => s.key !== "auto").map(s => `<option value="${s.key}">${s.label}</option>`).join("")}</select></div></div>
+        <div class="field"><label>备注</label><input class="input" id="pay-note" placeholder="例如：最低还款"></div>
+        <div class="import-notice">${icon("info")}<span>还款从本月可用余额扣除，但不会污染餐饮、购物等消费统计。</span></div>
+      </div>`,
+      foot: `<button class="btn btn-paper" data-action="close-sheet">取消</button><button class="btn btn-danger" data-action="save-debt-payment">确认还款</button>`
+    });
   }
 
   /* ---------------- 账目页 ---------------- */
@@ -1051,6 +1193,11 @@
       </div>
 
       <div class="settings-group">
+        <div class="settings-label">债务与还款</div>
+        ${settingsRow({ action: "navigate", route: "debt", icon: "credit-card", title: "欠款与还款计划", sub: "保护基本生活，再安排还债", val: (state.debts || []).length ? "¥" + D.fmtMoney(D.debtSummary(state).totalBalance) : "未记录" })}
+      </div>
+
+      <div class="settings-group">
         <div class="settings-label">记账习惯</div>
         <div class="settings-row">
           <span class="settings-icon">${icon("bell")}</span>
@@ -1093,7 +1240,7 @@
         <div class="settings-label">数据</div>
         ${settingsRow({ action: "navigate", route: "import", icon: "upload", title: "导入账单", sub: "微信 / 支付宝 / 银行卡" })}
         ${settingsRow({ action: "export-csv", icon: "download", title: "导出账目 CSV", sub: "可在 Excel / WPS 中打开" })}
-        ${settingsRow({ action: "backup-json", icon: "save", title: "备份全部数据", sub: "换手机或清缓存前建议备份" })}
+        ${settingsRow({ action: "backup-json", icon: "save", title: "备份全部数据", sub: "换手机前建议备份；图片不包含在 JSON 中" })}
         ${settingsRow({ action: "restore-json", icon: "refresh", title: "恢复备份", sub: "选择之前下载的 JSON 文件" })}
         ${settingsRow({ action: "clear-data", icon: "trash", title: "清空全部数据", sub: "操作不可撤销，请先备份", danger: true })}
       </div>
@@ -1398,6 +1545,54 @@
   }
 
   /* ---------------- 记一笔 ---------------- */
+  async function addImagesToDraft(files) {
+    if (!ui.add) return;
+    toast("正在压缩并保存凭证…");
+    const ids = new Set(ui.add.imageIds || []);
+    for (const file of files) {
+      try {
+        const asset = await QZ.media.putFile(file);
+        ids.add(asset.id);
+      } catch (e) {
+        toast(e.message || "图片保存失败", "error");
+      }
+    }
+    ui.add.imageIds = Array.from(ids);
+    renderAddSheet();
+    toast(`已添加 ${ui.add.imageIds.length} 张凭证`);
+  }
+
+  async function addImagesToTx(txId, files) {
+    const t = txById(txId);
+    if (!t) return;
+    toast("正在压缩并保存凭证…");
+    const ids = new Set(t.imageIds || []);
+    for (const file of files) {
+      try {
+        const asset = await QZ.media.putFile(file);
+        ids.add(asset.id);
+      } catch (e) {
+        toast(e.message || "图片保存失败", "error");
+      }
+    }
+    t.imageIds = Array.from(ids);
+    D.save(state);
+    openTxSheet(txId);
+  }
+
+  async function openImageViewer(assetId, txId) {
+    const url = await QZ.media.getURL(assetId, false);
+    if (!url) { toast("这张凭证已经不存在了", "error"); return; }
+    const t = txId ? txById(txId) : null;
+    openSheet({
+      title: "消费凭证",
+      sub: t ? `${t.merchant} · ¥${D.fmtMoney(t.amount)}` : "本地图片",
+      body: `<div class="image-viewer"><img src="${url}" alt="消费凭证"></div>
+        <div class="import-notice">${icon("shield-check")}<span>图片只在本机保存，不上传；已去除原始位置信息。</span></div>`,
+      foot: txId ? `<button class="btn btn-danger" data-action="remove-tx-image" data-id="${esc(assetId)}" data-tx="${esc(txId)}">从这笔移除</button><button class="btn btn-paper" data-action="close-sheet">关闭</button>` : `<button class="btn btn-paper btn-block" data-action="close-sheet">关闭</button>`
+    });
+  }
+
   function openAddSheet(preset) {
     const now = new Date();
     let dateValue = localInputValue(now);
@@ -1413,6 +1608,7 @@
       date: dateValue,
       note: "",
       scene: "",
+      imageIds: [],
       source: "manual"
     };
     renderAddSheet();
@@ -1434,6 +1630,12 @@
     if (a.type === "transfer" && !cats.includes(a.category)) a.category = "transfer";
     const catHTML = a.type === "transfer" ? `<div class="import-notice" style="margin-top:2px">${icon("transfer")}<span>转账默认不计入收支，保存后会进入「待确认」，可以再标记为支出或收入。</span></div>` :
       `<div class="category-grid">${cats.map(k => { const c = catOf(k); return `<button class="category-option ${a.category === k ? "active" : ""}" data-action="add-cat" data-cat="${k}"><span class="cat-icon" style="--tint:${c.tint};--tone:${c.color}">${icon(c.icon)}</span><span>${c.label}</span></button>`; }).join("")}</div>`;
+    const imageHTML = `<div class="field"><label>凭证 <span class="hint">可多张 · 同一张图只存一份</span></label>
+      <div id="add-image-strip" class="image-strip">${(a.imageIds || []).map(id => `<div class="image-thumb"><img data-asset-id="${esc(id)}" alt="凭证"><button class="rm" data-action="remove-add-image" data-id="${esc(id)}" aria-label="移除图片">${icon("x")}</button></div>`).join("")}</div>
+      <div class="image-add-row"><button class="btn btn-paper" data-action="pick-add-image">${icon("upload")} 相册 / 文件</button><button class="btn btn-paper" data-action="pick-add-camera">${icon("external-link")} 拍照</button></div>
+      <input id="add-images" type="file" accept="image/*" multiple hidden>
+      <input id="add-camera" type="file" accept="image/*" capture="environment" hidden>
+    </div>`;
     openSheet({
       title: "记一笔",
       sub: "手动记录 · 也可以稍后导入账单",
@@ -1447,6 +1649,7 @@
         <div class="quick-amounts">${[5, 10, 15, 20, 30, 50].map(v => `<button data-action="add-quick" data-amount="${v}">¥${v}</button>`).join("")}</div>
         ${catHTML}
         ${a.type === "income" ? `<div class="import-notice" style="margin-top:1px">${icon("info")}<span>「生活费」默认不计入可用额度，因为预算里已包含；兼职、奖学金等额外收入会计入。</span></div>` : ""}
+        ${imageHTML}
         <div class="field" style="margin-top:2px"><label>商户 / 备注</label><input class="input" id="add-merchant" placeholder="${a.type === "transfer" ? "转给谁 / 谁转给你" : "例如：一食堂、地铁、淘宝"}" value="${esc(a.merchant)}"></div>
         ${a.type === "expense" ? `<div class="field"><label>场景 <span class="hint">用于习惯统计</span></label><select class="select" id="add-scene"><option value="">日常</option><option value="social" ${a.scene === "social" ? "selected" : ""}>聚餐 / 社交</option><option value="alone" ${a.scene === "alone" ? "selected" : ""}>独食</option><option value="study" ${a.scene === "study" ? "selected" : ""}>学习</option><option value="commute" ${a.scene === "commute" ? "selected" : ""}>通勤</option></select></div>` : ""}
         <div class="input-row">
@@ -1455,7 +1658,8 @@
         </div>
         <div class="field"><label>补充说明 <span class="hint">选填</span></label><input class="input" id="add-note" placeholder="写点什么，之后更好找" value="${esc(a.note)}"></div>
       </div>`,
-      foot: `<button class="btn btn-paper" data-action="close-sheet">取消</button><button class="btn btn-primary" data-action="save-add">${icon("check")} 保存这笔</button>`
+      foot: `<button class="btn btn-paper" data-action="close-sheet">取消</button><button class="btn btn-primary" data-action="save-add">${icon("check")} 保存这笔</button>`,
+      onMount: () => { QZ.media.hydrate($("#add-image-strip")).catch(() => {}); }
     });
   }
 
@@ -1479,6 +1683,7 @@
       confidence: 1,
       includeInBudget: a.type === "income" ? a.category !== "allowance" : false,
       scene: a.type === "expense" ? (a.scene || "") : "",
+      imageIds: (a.imageIds || []).slice(),
       note: a.note.trim(),
       createdAt: new Date().toISOString()
     }, state.profile);
@@ -1500,12 +1705,18 @@
     const pending = t.status === "pending";
     const d = D.parseDate(t.date);
     const cats = t.type === "income" ? D.INCOME_CATS : D.EXPENSE_CATS;
-    const categoryHTML = t.type === "transfer" ? "" : `<div class="category-grid" style="margin-top:2px">${cats.map(k => { const cc = catOf(k); return `<button class="category-option ${t.category === k ? "active" : ""}" data-action="set-tx-cat" data-id="${t.id}" data-cat="${k}"><span class="cat-icon" style="--tint:${cc.tint};--tone:${cc.color}">${icon(cc.icon)}</span><span>${cc.label}</span></button>`; }).join("")}</div>`;
+    const categoryHTML = (t.type === "transfer" || t.type === "debt") ? "" : `<div class="category-grid" style="margin-top:2px">${cats.map(k => { const cc = catOf(k); return `<button class="category-option ${t.category === k ? "active" : ""}" data-action="set-tx-cat" data-id="${t.id}" data-cat="${k}"><span class="cat-icon" style="--tint:${cc.tint};--tone:${cc.color}">${icon(cc.icon)}</span><span>${cc.label}</span></button>`; }).join("")}</div>`;
     const transferActions = t.type === "transfer" ? `<div class="detail-actions" style="flex-wrap:wrap">
       <button class="btn btn-paper" data-action="transfer-as" data-id="${t.id}" data-as="expense">算作支出</button>
       <button class="btn btn-paper" data-action="transfer-as" data-id="${t.id}" data-as="income">算作收入</button>
       <button class="btn btn-primary" data-action="transfer-as" data-id="${t.id}" data-as="neutral" style="flex-basis:100%">只是转账，不计收支</button>
     </div>` : "";
+    const imageHTML = `<div class="field"><label>消费凭证 <span class="hint">同一张图可关联多笔</span></label>
+      <div id="tx-image-strip" class="image-strip">${(t.imageIds || []).map(id => `<button class="image-thumb" data-action="view-image" data-id="${esc(id)}" data-tx="${t.id}" aria-label="查看凭证"><img data-asset-id="${esc(id)}" alt="凭证"><span class="rm">${icon("search")}</span></button>`).join("")}</div>
+      <div class="image-add-row"><button class="btn btn-paper" data-action="pick-tx-image" data-id="${t.id}">${icon("upload")} 相册 / 文件</button><button class="btn btn-paper" data-action="pick-tx-camera" data-id="${t.id}">${icon("external-link")} 拍照</button></div>
+      <input id="tx-images" type="file" accept="image/*" multiple hidden>
+      <input id="tx-camera" type="file" accept="image/*" capture="environment" hidden>
+    </div>`;
     openSheet({
       title: pending ? "确认这笔账" : "账目详情",
       sub: pending ? "自动列出未标识账目" : "修改后记得保存",
@@ -1523,6 +1734,8 @@
           <div class="detail-field"><span class="df-label">来源</span><span class="df-val soft">${esc(srcOf(t).full)}${t.rawStatus ? " · " + esc(t.rawStatus) : ""}</span></div>
           ${t.type === "income" ? `<div class="detail-field"><span class="df-label">计入可用</span><button class="toggle ${t.includeInBudget ? "on" : ""}" data-action="toggle-income-count" data-id="${t.id}" style="margin-left:auto"></button></div>` : ""}
         </div>
+        <div style="margin-top:12px">${imageHTML}</div>
+        ${t.type === "debt" ? `<div class="import-notice" style="margin-top:10px">${icon("credit-card")}<span>这是还款记录：从本月可用中扣除，不计入餐饮/购物等消费统计。删除它会恢复欠款余额。</span></div>` : ""}
         ${t.reviewReason && pending ? `<div class="import-notice" style="margin-top:10px">${icon("sparkles")}<span>${esc(t.reviewReason)}。确认后会计入统计。</span></div>` : ""}
         ${transferActions}
         <div class="detail-actions" style="margin-top:13px">
@@ -1534,7 +1747,8 @@
           <button class="tiny" style="color:var(--red)" data-action="delete-tx" data-id="${t.id}">删除这笔</button>
         </div>
         ${t.auto ? `<p class="detail-note">这是智能补记生成的草稿，不是真实消费记录。确认前请改成实际金额，或删除。</p>` : ""}`,
-      foot: pending ? `<button class="btn btn-paper" data-action="close-sheet">稍后</button><button class="btn btn-primary" data-action="confirm-tx" data-id="${t.id}">确认并归类</button>` : `<button class="btn btn-paper" data-action="close-sheet">关闭</button><button class="btn btn-primary" data-action="save-tx-edit" data-id="${t.id}">保存修改</button>`
+      foot: pending ? `<button class="btn btn-paper" data-action="close-sheet">稍后</button><button class="btn btn-primary" data-action="confirm-tx" data-id="${t.id}">确认并归类</button>` : `<button class="btn btn-paper" data-action="close-sheet">关闭</button><button class="btn btn-primary" data-action="save-tx-edit" data-id="${t.id}">保存修改</button>`,
+      onMount: () => { QZ.media.hydrate($("#tx-image-strip")).catch(() => {}); }
     });
   }
 
@@ -1734,6 +1948,7 @@
       delete x.categoryHint;
       delete x.needsReview;
       delete x.direction;
+      x.imageIds = Array.isArray(x.imageIds) ? x.imageIds : [];
       x.importedAt = new Date().toISOString();
       return x;
     });
@@ -1796,7 +2011,7 @@
   }
   function backupJSON() {
     download("轻账-备份-" + D.dateKey(new Date()) + ".json", JSON.stringify(state, null, 2), "application/json");
-    toast("备份已下载，请妥善保存");
+    toast("备份已下载；图片不会包含在 JSON 里，请保留本机图片");
   }
   function restoreJSON() {
     const input = document.createElement("input");
@@ -1922,6 +2137,27 @@
         openAddSheet(preset);
         break;
       }
+      case "pick-add-image": { const input = $("#add-images"); if (input) input.click(); break; }
+      case "pick-add-camera": { const input = $("#add-camera"); if (input) input.click(); break; }
+      case "pick-tx-image": { ui.attachTxId = el.dataset.id; const input = $("#tx-images"); if (input) input.click(); break; }
+      case "pick-tx-camera": { ui.attachTxId = el.dataset.id; const input = $("#tx-camera"); if (input) input.click(); break; }
+      case "remove-add-image": {
+        if (!ui.add) break;
+        ui.add.imageIds = (ui.add.imageIds || []).filter(id => id !== el.dataset.id);
+        const stillUsed = state.transactions.some(t => (t.imageIds || []).includes(el.dataset.id));
+        if (!stillUsed) QZ.media.deleteAsset(el.dataset.id).catch(() => {});
+        renderAddSheet(); break;
+      }
+      case "remove-tx-image": {
+        const t = txById(el.dataset.tx);
+        if (!t) break;
+        t.imageIds = (t.imageIds || []).filter(id => id !== el.dataset.id);
+        const stillUsed = state.transactions.some(x => (x.imageIds || []).includes(el.dataset.id));
+        if (!stillUsed) QZ.media.deleteAsset(el.dataset.id).catch(() => {});
+        D.save(state); openTxSheet(t.id); toast("已从这笔账目移除图片");
+        break;
+      }
+      case "view-image": openImageViewer(el.dataset.id, el.dataset.tx); break;
       case "close-sheet": closeSheet(); break;
       case "open-budget": openBudgetSheet(); break;
       case "open-meals": openMealsSheet(); break;
@@ -1933,6 +2169,81 @@
       case "open-import-help": openImportHelp(); break;
       case "open-review": openReviewSheet(); break;
       case "open-autofill": openAutofillSheet(); break;
+      case "open-debt": openDebtSheet(); break;
+      case "edit-debt": openDebtSheet(el.dataset.id); break;
+      case "open-debt-payment": openDebtPaymentSheet(el.dataset.debtId); break;
+      case "save-debt": {
+        const creditor = $("#debt-creditor").value.trim();
+        const principal = D.parseAmountInput($("#debt-principal").value);
+        const balance = D.parseAmountInput($("#debt-balance").value);
+        const apr = D.parseAmountInput($("#debt-apr").value);
+        const minPayment = D.parseAmountInput($("#debt-min").value);
+        const dueDay = Math.max(1, Math.min(28, Number($("#debt-day").value) || 1));
+        const paid = D.parseAmountInput($("#debt-paid").value);
+        if (!creditor) { toast("填一下债权人", "error"); break; }
+        if (!isFinite(balance) || balance < 0) { toast("当前余额不能小于 0", "error"); break; }
+        const data = {
+          creditor,
+          principal: isFinite(principal) ? Math.max(0, principal) : balance,
+          balance: D.roundMoney(Math.max(0, balance)),
+          apr: isFinite(apr) ? Math.max(0, apr) : 0,
+          minPayment: isFinite(minPayment) ? Math.max(0, minPayment) : 0,
+          dueDay,
+          paid: isFinite(paid) ? Math.max(0, paid) : Math.max(0, (principal || balance) - balance)
+        };
+        const id = el.dataset.id;
+        if (id) {
+          const d = state.debts.find(x => x.id === id);
+          if (d) Object.assign(d, data);
+        } else {
+          state.debts.push(Object.assign({ id: D.uid("debt"), createdAt: new Date().toISOString() }, data));
+        }
+        D.save(state); closeSheet(); render(); toast("欠款已保存");
+        break;
+      }
+      case "delete-debt": {
+        const id = el.dataset.id;
+        const linked = state.transactions.some(t => t.type === "debt" && t.debtId === id);
+        if (linked) { toast("先删除这笔欠款的还款记录，再删除欠款", "error"); break; }
+        openSheet({
+          title: "删除这笔欠款？",
+          body: `<div class="empty" style="padding:20px"><div class="empty-orb" style="background:#fff0ec;color:var(--red)">${icon("trash")}</div><b>欠款记录会被删除</b><p>已还记录和余额不会被自动修改，请先确认。</p></div>`,
+          foot: `<button class="btn btn-paper" data-action="close-sheet">取消</button><button class="btn btn-danger" data-action="delete-debt-confirm" data-id="${id}">确认删除</button>`
+        });
+        break;
+      }
+      case "delete-debt-confirm": {
+        state.debts = (state.debts || []).filter(d => d.id !== el.dataset.id);
+        D.save(state); closeSheet(); render(); toast("欠款已删除"); break;
+      }
+      case "debt-strategy": {
+        state.profile.debtStrategy = el.dataset.strategy === "snowball" ? "snowball" : "avalanche";
+        D.save(state); render(); toast(state.profile.debtStrategy === "snowball" ? "已切换为雪球法" : "已切换为雪崩法"); break;
+      }
+      case "pay-quick": {
+        const input = $("#pay-amount"); if (input) { input.value = el.dataset.amount; input.focus(); }
+        break;
+      }
+      case "save-debt-payment": {
+        const debtId = $("#pay-debt").value;
+        const debt = state.debts.find(d => d.id === debtId);
+        const amount = D.parseAmountInput($("#pay-amount").value);
+        if (!debt || !isFinite(amount) || amount <= 0) { toast("填一个大于 0 的还款金额", "error"); break; }
+        const date = $("#pay-date").value ? new Date($("#pay-date").value) : new Date();
+        if (isNaN(date.getTime())) { toast("日期格式不对", "error"); break; }
+        const real = Math.min(amount, Number(debt.balance) || amount);
+        debt.balance = D.roundMoney(Math.max(0, Number(debt.balance || 0) - real));
+        debt.paid = D.roundMoney((Number(debt.paid) || 0) + real);
+        state.transactions.push({
+          id: D.uid("tx"), type: "debt", amount: real, date: localInputValue(date),
+          merchant: "还款 · " + debt.creditor, description: $("#pay-note").value.trim() || "还款",
+          category: "debt", source: $("#pay-source").value || "manual", status: "confirmed",
+          includeInBudget: false, debtId: debt.id, note: $("#pay-note").value.trim(),
+          imageIds: [], createdAt: new Date().toISOString()
+        });
+        D.save(state); closeSheet(); render(); toast(`已记还款 ¥${D.fmtMoney(real)}`);
+        break;
+      }
       case "open-search": openSearchSheet(); break;
       case "open-tx": openTxSheet(el.dataset.id); break;
 
@@ -2054,7 +2365,21 @@
       }
       case "delete-tx-confirm": {
         const id = el.dataset.id;
-        state.transactions = state.transactions.filter(t => t.id !== id);
+        const t = txById(id);
+        if (t && t.type === "debt" && t.debtId) {
+          const debt = (state.debts || []).find(d => d.id === t.debtId);
+          if (debt) {
+            debt.balance = D.roundMoney((Number(debt.balance) || 0) + t.amount);
+            debt.paid = D.roundMoney(Math.max(0, (Number(debt.paid) || 0) - t.amount));
+          }
+        }
+        state.transactions = state.transactions.filter(x => x.id !== id);
+        if (t && (t.imageIds || []).length) {
+          (t.imageIds || []).forEach(imgId => {
+            const stillUsed = state.transactions.some(x => (x.imageIds || []).includes(imgId));
+            if (!stillUsed) QZ.media.deleteAsset(imgId).catch(() => {});
+          });
+        }
         D.save(state); closeSheet(); toast("已删除"); render(); break;
       }
       case "review-confirm": {
@@ -2203,6 +2528,7 @@
       case "clear-data": openClearSheet(); break;
       case "clear-confirm": {
         D.clearStorage(); state = D.defaultState(); ui.ob = { step: 0, draft: draftFromProfile(state.profile) }; ui.demo = false;
+        QZ.media.clearAll().catch(() => {});
         ui.unlocked = true;
         closeSheet(); location.hash = "home"; render(); toast("已清空，从头开始"); break;
       }
@@ -2292,6 +2618,17 @@
       e.target.value = "";
       if (file) handleTimetableFile(file);
     }
+    if (e.target && (e.target.id === "add-images" || e.target.id === "add-camera")) {
+      const files = Array.from(e.target.files || []);
+      e.target.value = "";
+      if (files.length) addImagesToDraft(files);
+    }
+    if (e.target && (e.target.id === "tx-images" || e.target.id === "tx-camera")) {
+      const files = Array.from(e.target.files || []);
+      const txId = ui.attachTxId;
+      e.target.value = "";
+      if (files.length && txId) addImagesToTx(txId, files);
+    }
   });
 
   document.addEventListener("input", e => {
@@ -2305,7 +2642,7 @@
 
   window.addEventListener("hashchange", () => {
     ui.route = (location.hash || "#home").replace("#", "");
-    if (!["home", "ledger", "import", "calendar", "profile"].includes(ui.route)) ui.route = "home";
+    if (!["home", "ledger", "import", "calendar", "debt", "profile"].includes(ui.route)) ui.route = "home";
     render();
     window.scrollTo({ top: 0 });
   });

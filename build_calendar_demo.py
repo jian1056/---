@@ -9,6 +9,7 @@ index = (ROOT / "index.html").read_text(encoding="utf-8")
 css = (ROOT / "assets/styles.css").read_text(encoding="utf-8")
 scripts = {
     "assets/icons.js": (ROOT / "assets/icons.js").read_text(encoding="utf-8"),
+    "assets/media.js": (ROOT / "assets/media.js").read_text(encoding="utf-8"),
     "assets/parser.js": (ROOT / "assets/parser.js").read_text(encoding="utf-8"),
     "assets/data.js": (ROOT / "assets/data.js").read_text(encoding="utf-8").replace(
         'const STORAGE_KEY = "qz_state_v1";',
@@ -34,7 +35,7 @@ try {
 } catch (e) { console.warn('日历示范初始化失败', e); }
 </script>"""
 
-for path in ["assets/icons.js", "assets/parser.js", "assets/data.js", "assets/app.js"]:
+for path in ["assets/icons.js", "assets/media.js", "assets/parser.js", "assets/data.js", "assets/app.js"]:
     block = "<script>\n" + scripts[path].replace("</script", "<\\/script") + "\n</script>"
     if path == "assets/app.js":
         block = seed + "\n" + block

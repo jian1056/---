@@ -64,6 +64,7 @@
     leaf: '<path d="M20 4C10 4 4 9 4 16c0 2 1 4 1 4s2-7 15-9"/><path d="M4 20c0-6 4-10 10-12"/>',
     target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
     "file-text": '<path d="M6 2h8l4 4v16H6V2Z"/><path d="M14 2v5h5"/><path d="M9 12h6M9 16h6M9 8h2"/>',
+    camera: '<path d="M4 7h3l2-3h6l2 3h3v13H4V7Z"/><circle cx="12" cy="13" r="3.5"/>',
     "rotate-ccw": '<path d="M4 4v6h6"/><path d="M5.5 15a8 8 0 1 0 1-8"/>',
     "shield-check": '<path d="M12 3 4 6v6c0 5 3.4 8 8 9 4.6-1 8-4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/>',
     "arrow-left": '<path d="M20 12H4"/><path d="m10 6-6 6 6 6"/>',

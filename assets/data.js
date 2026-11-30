@@ -12,14 +12,15 @@
     housing: { key: "housing", label: "居住", icon: "house", color: "#6fc3a2", tint: "#e9f7f1" },
     telecom: { key: "telecom", label: "通讯", icon: "phone", color: "#69b8c9", tint: "#e8f6f8" },
     health: { key: "health", label: "医疗", icon: "heart", color: "#e27474", tint: "#fdecec" },
-    social: { key: "social", label: "人情", icon: "gift", color: "#d28ec6", tint: "#f9ecf7" },
+    social: { key: "social", label: "基本社交", icon: "gift", color: "#d28ec6", tint: "#f9ecf7" },
     other: { key: "other", label: "其他", icon: "dots", color: "#9b9f91", tint: "#f0efe8" },
     allowance: { key: "allowance", label: "生活费", icon: "wallet", color: "#7d9b32", tint: "#eef7d3" },
     parttime: { key: "parttime", label: "兼职", icon: "trending-up", color: "#2f9e67", tint: "#e7f6ed" },
     scholarship: { key: "scholarship", label: "奖学金", icon: "target", color: "#c69c31", tint: "#fbf3db" },
     refund: { key: "refund", label: "退款", icon: "rotate-ccw", color: "#3d9fbf", tint: "#e8f6fa" },
     other_income: { key: "other_income", label: "其他收入", icon: "arrow-down-left", color: "#5a9f7c", tint: "#eaf6f0" },
-    transfer: { key: "transfer", label: "转账", icon: "transfer", color: "#8b8f83", tint: "#f1f0ea" }
+    transfer: { key: "transfer", label: "转账", icon: "transfer", color: "#8b8f83", tint: "#f1f0ea" },
+    debt: { key: "debt", label: "还款", icon: "credit-card", color: "#c4543e", tint: "#fbeae5" }
   };
 
   const EXPENSE_CATS = ["food", "transport", "study", "shopping", "fun", "housing", "telecom", "health", "social", "other"];
@@ -65,9 +66,12 @@
         autoFillWeekend: false,
         socialBudget: 200,
         funBudget: 300,
+        debtStrategy: "avalanche",
+        protectedCategories: ["food", "transport", "health", "social"],
         privacy: { pinHash: "", salt: "", hideAmounts: false },
         createdAt: new Date().toISOString()
       },
+      debts: [],
       context: {
         semesterStart: dateKey(startOfWeek(new Date())),
         totalWeeks: 18,
@@ -107,6 +111,8 @@
     s.profile.meals = Object.assign({ breakfast: 5, lunch: 15, dinner: 14 }, (s.profile && s.profile.meals) || {});
     s.profile.fixedExpenses = Array.isArray(s.profile.fixedExpenses) ? s.profile.fixedExpenses : base.profile.fixedExpenses;
     s.profile.privacy = Object.assign({ pinHash: "", salt: "", hideAmounts: false }, (saved && saved.profile && saved.profile.privacy) || {});
+    s.profile.protectedCategories = Array.isArray(s.profile.protectedCategories) ? s.profile.protectedCategories : ["food", "transport", "health", "social"];
+    s.debts = Array.isArray(s.debts) ? s.debts : [];
     s.context = Object.assign(base.context, (saved && saved.context) || {});
     s.context.courses = Array.isArray(s.context.courses) ? s.context.courses : [];
     s.context.events = Array.isArray(s.context.events) ? s.context.events : [];
@@ -119,6 +125,7 @@
       if (!t.category) t.category = t.type === "transfer" ? "transfer" : (t.type === "income" ? "other_income" : "other");
       if (!t.source) t.source = "manual";
       if (!t.scene) t.scene = "";
+      if (!Array.isArray(t.imageIds)) t.imageIds = [];
     });
     return s;
   }
@@ -251,8 +258,9 @@
     const pendingSpent = roundMoney(cycleTx.filter(t => t.type === "expense" && isPending(t)).reduce((s, t) => s + t.amount, 0));
     const income = roundMoney(counted.filter(t => t.type === "income" && t.includeInBudget).reduce((s, t) => s + t.amount, 0));
     const incomeAll = roundMoney(counted.filter(t => t.type === "income").reduce((s, t) => s + t.amount, 0));
+    const debtPaid = roundMoney(counted.filter(t => t.type === "debt").reduce((s, t) => s + t.amount, 0));
     const budget = Number(profile.monthlyBudget) || 0;
-    const available = roundMoney(budget + income - spent);
+    const available = roundMoney(budget + income - spent - debtPaid);
     const base = budget + income;
     const percent = base > 0 ? Math.max(0, Math.min(100, spent / base * 100)) : 0;
 
@@ -295,7 +303,7 @@
     const monthSpent = roundMoney(txs.filter(t => t.type === "expense" && isCounted(t) && inRange(t, startOfMonth(now), endOfDay(cycle.end))).reduce((s, t) => s + t.amount, 0));
 
     return {
-      cycle, spent, pendingSpent, income, incomeAll, budget, available, percent, fixed,
+      cycle, spent, pendingSpent, income, incomeAll, debtPaid, budget, available, percent, fixed,
       upcomingFixed: roundMoney(upcomingFixed), reserve: roundMoney(reserve), safeDaily: roundMoney(safeDaily),
       todaySpent, todayMeals, todayPending, mealDaily, unmarked, breakdown, week, weekMax,
       daysLeft: cycle.daysLeft, dayIndex: cycle.dayIndex,
@@ -430,6 +438,112 @@
       dataDays: dataDays.size,
       nudge
     };
+  }
+
+  /* ---------- 债务与还款计划 ---------- */
+  const DEBT_PROTECTED = ["food", "transport", "health", "social"];
+  const FLEX_CATEGORIES = ["shopping", "fun", "other"];
+
+  function activeDebts(state) {
+    return (state.debts || []).filter(d => Number(d.balance) > 0);
+  }
+  function nextDebtDue(day, ref) {
+    const now = startOfDay(ref || new Date());
+    const d = Math.max(1, Math.min(28, Number(day) || 1));
+    let x = new Date(now.getFullYear(), now.getMonth(), d);
+    if (x < now) x = new Date(now.getFullYear(), now.getMonth() + 1, d);
+    return x;
+  }
+  function debtSummary(state, ref) {
+    const now = ref ? new Date(ref) : new Date();
+    const stats = computeStats(state, now);
+    const debts = activeDebts(state);
+    const totalBalance = roundMoney(debts.reduce((s, d) => s + Number(d.balance || 0), 0));
+    const totalPrincipal = roundMoney(debts.reduce((s, d) => s + Number(d.principal || d.balance || 0), 0));
+    const totalPaid = roundMoney((state.debts || []).reduce((s, d) => s + Number(d.paid || 0), 0));
+    const minTotal = roundMoney(debts.reduce((s, d) => s + Math.max(0, Number(d.minPayment) || 0), 0));
+    const capacity = Math.max(0, roundMoney(stats.available - stats.reserve));
+    const gap = Math.max(0, roundMoney(minTotal - capacity));
+    const protectedKeys = (state.profile.protectedCategories || DEBT_PROTECTED).filter(k => CATEGORIES[k]);
+    const protectedLabels = protectedKeys.map(k => CATEGORIES[k].label);
+    const monthStart = addDays(startOfDay(now), -30);
+    const flex = [];
+    let flexTotal = 0;
+    FLEX_CATEGORIES.forEach(k => {
+      const amount = roundMoney((state.transactions || []).filter(t => t.type === "expense" && t.status === "confirmed" && t.category === k && inRange(t, monthStart, endOfDay(now))).reduce((s, t) => s + t.amount, 0));
+      if (amount > 0) { flex.push({ key: k, label: CATEGORIES[k].label, amount, cut: 0, target: amount }); flexTotal += amount; }
+    });
+    flex.sort((a, b) => b.amount - a.amount);
+    let remainingGap = gap;
+    if (remainingGap > 0 && flexTotal > 0) {
+      flex.forEach(f => {
+        if (remainingGap <= 0) return;
+        const maxCut = roundMoney(f.amount * 0.5);
+        const cut = Math.min(maxCut, remainingGap);
+        f.cut = Math.max(0, Math.min(maxCut, Math.ceil(cut)));
+        f.target = roundMoney(Math.max(0, f.amount - f.cut));
+        remainingGap = roundMoney(remainingGap - f.cut);
+      });
+    }
+    const totalCuts = roundMoney(flex.reduce((s, f) => s + f.cut, 0));
+    const capacityAfter = roundMoney(capacity + totalCuts);
+    const feasible = capacityAfter >= minTotal || minTotal === 0;
+    const payment = feasible ? Math.max(minTotal, capacityAfter) : 0;
+    const payoff = feasible && debts.length && payment > 0 ? simulatePayoff(debts, payment, state.profile.debtStrategy || "avalanche") : null;
+    const dueList = debts.map(d => Object.assign({}, d, { nextDue: nextDebtDue(d.dueDay, now) })).sort((a, b) => a.nextDue - b.nextDue);
+    return {
+      stats, debts, dueList, totalBalance, totalPrincipal, totalPaid, minTotal,
+      capacity, gap, feasible, payment, capacityAfter, protectedKeys, protectedLabels,
+      flex, flexTotal, totalCuts, unresolved: Math.max(0, roundMoney(remainingGap)),
+      strategy: state.profile.debtStrategy || "avalanche", payoff,
+      progress: totalPrincipal > 0 ? Math.min(100, totalPaid / totalPrincipal * 100) : 0
+    };
+  }
+  function simulatePayoff(debts, monthlyPayment, strategy) {
+    const list = debts.map(d => ({
+      id: d.id, creditor: d.creditor, principal: Number(d.principal) || 0,
+      balance: Number(d.balance) || 0, apr: Number(d.apr) || 0,
+      minPayment: Math.max(0, Number(d.minPayment) || 0), dueDay: d.dueDay
+    }));
+    let totalInterest = 0, months = 0;
+    const schedule = [];
+    while (list.some(d => d.balance > 0.01) && months < 360) {
+      let interest = 0;
+      list.forEach(d => {
+        if (d.balance <= 0) return;
+        const i = d.balance * d.apr / 1200;
+        d.balance += i; interest += i;
+      });
+      totalInterest += interest;
+      let pay = Math.max(0, monthlyPayment);
+      // 先满足最低还款，避免逾期
+      for (const d of list) {
+        if (pay <= 0) break;
+        if (d.balance <= 0) continue;
+        const p = Math.min(pay, d.minPayment, d.balance);
+        d.balance -= p; pay -= p;
+      }
+      // 剩余金额按策略集中还一笔
+      const order = list.filter(d => d.balance > 0).sort((a, b) => strategy === "snowball" ? a.balance - b.balance : (b.apr - a.apr) || a.balance - b.balance);
+      for (const d of order) {
+        if (pay <= 0) break;
+        const p = Math.min(pay, d.balance);
+        d.balance -= p; pay -= p;
+      }
+      months++;
+      schedule.push({ month: months, payment: roundMoney(monthlyPayment), interest: roundMoney(interest), remaining: roundMoney(list.reduce((s, d) => s + Math.max(0, d.balance), 0)) });
+      if (monthlyPayment <= 0) break;
+    }
+    return {
+      months, totalInterest: roundMoney(totalInterest), schedule: schedule.slice(0, 12),
+      priority: list.slice().sort((a, b) => strategy === "snowball" ? a.balance - b.balance : b.apr - a.apr),
+      unclear: months >= 360
+    };
+  }
+  function debtsDueOn(state, date) {
+    const d = parseDate(date);
+    if (isNaN(d)) return [];
+    return activeDebts(state).filter(x => Number(x.dueDay) === d.getDate());
   }
 
   /* ---------- 分类规则 ---------- */
@@ -778,6 +892,11 @@
       title: "随堂小测",
       note: "高数第 5 章"
     });
+    s.debts = [
+      { id: "debt_demo_1", creditor: "平台借款", principal: 8000, balance: 6800, apr: 18.25, minPayment: 1200, dueDay: 5, paid: 1200, note: "高息，优先处理" },
+      { id: "debt_demo_2", creditor: "信用卡", principal: 3500, balance: 2480, apr: 12, minPayment: 500, dueDay: 20, paid: 1020, note: "" },
+      { id: "debt_demo_3", creditor: "朋友", principal: 4500, balance: 3200, apr: 0, minPayment: 400, dueDay: 15, paid: 1300, note: "无息，可以后还" }
+    ];
     s.transactions.forEach(t => {
       if (t.type === "expense" && socialDates.some(d => dateKey(d) === String(t.date).slice(0, 10)) && (t.category === "fun" || t.category === "food")) {
         t.scene = "social";
@@ -817,7 +936,7 @@
     const rows = state.transactions
       .slice()
       .sort((a, b) => parseDate(a.date) - parseDate(b.date))
-      .map(t => [t.date.replace("T", " "), t.type === "expense" ? "支出" : t.type === "income" ? "收入" : "转账", t.amount.toFixed(2), (CATEGORIES[t.category] || CATEGORIES.other).label, t.merchant, t.description, (SOURCES[t.source] || SOURCES.manual).full, t.status === "pending" ? "待确认" : t.status === "excluded" ? "已排除" : "已确认", t.note].map(esc).join(","));
+      .map(t => [t.date.replace("T", " "), t.type === "expense" ? "支出" : t.type === "income" ? "收入" : t.type === "debt" ? "还款" : "转账", t.amount.toFixed(2), (CATEGORIES[t.category] || CATEGORIES.other).label, t.merchant, t.description, (SOURCES[t.source] || SOURCES.manual).full, t.status === "pending" ? "待确认" : t.status === "excluded" ? "已排除" : "已确认", t.note].map(esc).join(","));
     return "\uFEFF" + head.map(esc).join(",") + "\n" + rows.join("\n");
   }
 
@@ -872,6 +991,7 @@
     weekdayCN, monthCN, dateLabel, fullDateLabel, monthDay, timeHM, pad2,
     weekIndexFor, weekMatches, courseActive, courseHours, classLoadForWeek,
     eventsForDate, socialEventsInMonth, computeHabit,
+    debtSummary, simulatePayoff, debtsDueOn, nextDebtDue,
     fmtMoney, fmtSmart, parseAmountInput, roundMoney, roundHalf,
     cycleFor, computeStats, classify, incomeCategory, enrich, makeDedupe,
     generateDay, missingDays, buildAutoTransactions, autoPreview,
