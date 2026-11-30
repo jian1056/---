@@ -29,16 +29,16 @@ python build_dist.py
 
 ## 访问地址
 
-部署成功后，地址通常是：
+当前已经部署的地址：
+
+```text
+https://jian1056.github.io/---/
+```
+
+以后换仓库时，地址通常是：
 
 ```text
 https://<你的用户名>.github.io/<仓库名>/
-```
-
-例如：
-
-```text
-https://jian.github.io/qingzhang/
 ```
 
 第一次部署后，Actions 运行记录里也会直接显示 `page_url`。
